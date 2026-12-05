@@ -1,0 +1,431 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { io, type Socket } from "socket.io-client";
+import { buildApp } from "../server/src/app.js";
+import {
+  createGame,
+  gameView,
+  answer,
+  guess,
+  nextRound,
+} from "../games/src/engine.js";
+import type { RoomView } from "../shared/src/types.js";
+const origin = "http://localhost:3000";
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function emit(s: Socket, event: string, data: unknown = {}): Promise<any> {
+  return new Promise((resolve, reject) =>
+    s
+      .timeout(3000)
+      .emit(event, data, (e: any, r: any) => (e ? reject(e) : resolve(r))),
+  );
+}
+async function waitFor(fn: () => boolean) {
+  for (let i = 0; i < 100; i++) {
+    if (fn()) return;
+    await delay(30);
+  }
+  throw Error("Timed out waiting for state");
+}
+async function fixture(roundMs?: number) {
+  const context = await buildApp({ dbPath: ":memory:", origin, roundMs });
+  await context.app.listen({ port: 0, host: "127.0.0.1" });
+  const address = context.app.server.address() as any;
+  const url = "http://127.0.0.1:" + address.port;
+  const clients: Socket[] = [];
+  async function request(
+    path: string,
+    body?: unknown,
+    cookie?: string,
+    method = body ? "POST" : "GET",
+  ) {
+    return context.app.inject({
+      url: "/api" + path,
+      method: method as any,
+      headers: { origin, ...(cookie ? { cookie } : {}) },
+      payload: body as Record<string, unknown> | undefined,
+    });
+  }
+  async function player(name: string) {
+    const res = await request("/auth/guest", { name });
+    assert.equal(res.statusCode, 200, res.body);
+    const cookie = (res.headers["set-cookie"] as string).split(";")[0];
+    const user = res.json().user;
+    const socket = io(url, {
+      extraHeaders: { Origin: origin, Cookie: cookie },
+      transports: ["websocket"],
+      forceNew: true,
+    });
+    clients.push(socket);
+    let room: RoomView | null = null;
+    socket.on("room", (r) => (room = r));
+    await new Promise<void>((r, j) => {
+      socket.on("connect", r);
+      socket.on("connect_error", j);
+    });
+    return {
+      socket,
+      cookie,
+      user,
+      get room() {
+        return room;
+      },
+    };
+  }
+  return {
+    ...context,
+    url,
+    request,
+    player,
+    close: async () => {
+      clients.forEach((s) => s.disconnect());
+      await context.app.close();
+    },
+  };
+}
+test("game engine keeps secrets, rejects duplicate/late answers, cycles all rounds", () => {
+  const g = createGame("draw", ["a", "b"], undefined, 1000);
+  assert.equal(gameView(g, "b").word, undefined);
+  assert.equal(gameView(g, "a").word, g.word);
+  assert.equal(guess(g, "a", g.word, 1100), false);
+  assert.equal(guess(g, "b", g.word, 1100), true);
+  assert.equal(guess(g, "b", g.word, 1200), false);
+  assert.ok(g.scores.b > 100);
+  nextRound(g, 5000);
+  assert.equal(g.drawer, "b");
+  const q = createGame("quiz", ["a", "b"], undefined, 1000);
+  assert.equal((gameView(q, "a").question as any).answer, undefined);
+  answer(q, "a", q.questions[0].answer, 1100);
+  assert.throws(() => answer(q, "a", 0, 1200));
+  assert.throws(() => answer(q, "b", 0, 999999));
+  while (q.phase === "playing") nextRound(q, 100000);
+  assert.equal(q.round, 5);
+});
+test("auth, case-insensitive uniqueness, sessions, profile persistence and CSRF", async () => {
+  const f = await fixture();
+  try {
+    const bad = await f.app.inject({
+      url: "/api/auth/guest",
+      method: "POST",
+      payload: { name: "Intruder" },
+    });
+    assert.equal(bad.statusCode, 403);
+    const a = await f.request("/auth/register", {
+      name: "StarCat",
+      password: "a-long-safe-password",
+    });
+    assert.equal(a.statusCode, 200);
+    const cookie = (a.headers["set-cookie"] as string).split(";")[0];
+    assert.match(a.headers["set-cookie"] as string, /HttpOnly/);
+    assert.match(a.headers["set-cookie"] as string, /SameSite=Strict/);
+    assert.equal(
+      (await f.request("/auth/guest", { name: "starcat" })).statusCode,
+      400,
+    );
+    assert.equal(
+      (await f.request("/auth/login", { name: "StarCat", password: "wrong" }))
+        .statusCode,
+      401,
+    );
+    const b = await f.request("/auth/login", {
+      name: "starCAT",
+      password: "a-long-safe-password",
+    });
+    assert.equal(b.statusCode, 200);
+    await f.request(
+      "/me",
+      { settings: { theme: "light", reducedMotion: true } },
+      cookie,
+      "PATCH",
+    );
+    assert.equal(
+      (await f.request("/me", undefined, cookie)).json().user.settings.theme,
+      "light",
+    );
+    const row = f.db
+      .prepare("SELECT password FROM users WHERE name=?")
+      .get("StarCat") as any;
+    assert.ok(!row.password.includes("a-long-safe-password"));
+    assert.equal(
+      (await f.request("/sessions", undefined, cookie)).json().length,
+      2,
+    );
+    await f.request("/auth/logout", {}, cookie);
+    assert.equal((await f.request("/me", undefined, cookie)).json().user, null);
+  } finally {
+    await f.close();
+  }
+});
+test("two real socket clients: room ownership, bounds, chat, drawing secrets, reconnect and transfer", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.player("MoonCat"),
+      b = await f.player("RiverFox");
+    const c = await emit(a.socket, "room:create", {
+      name: "Test house",
+      capacity: 2,
+      private: false,
+      map: "house",
+    });
+    assert.equal(c.ok, true);
+    const code = c.data.code;
+    assert.equal((await emit(b.socket, "room:join", { code })).ok, true);
+    await waitFor(() => a.room?.players.length === 2);
+    assert.equal(a.room?.code, b.room?.code);
+    assert.equal(
+      (await emit(b.socket, "room:kick", { id: a.user.id })).ok,
+      false,
+    );
+    assert.equal(
+      (await emit(a.socket, "move", { x: 100, z: 0, jump: false })).ok,
+      false,
+    );
+    const before = f.rooms.get(code)!.players.get(a.user.id)!.x;
+    await emit(a.socket, "move", { x: 1, z: 0, jump: false });
+    await delay(350);
+    assert.ok(f.rooms.get(code)!.players.get(a.user.id)!.x - before < 2);
+    await emit(a.socket, "chat", { text: "Привет <script>test</script>" });
+    await waitFor(() => b.room!.messages.length === 1);
+    assert.equal(b.room!.messages[0].text, "Привет <script>test</script>");
+    assert.equal(
+      (await emit(a.socket, "game:start", { kind: "draw" })).ok,
+      true,
+    );
+    await waitFor(() => b.room?.game?.kind === "draw");
+    assert.ok(a.room?.game?.word);
+    assert.equal(b.room?.game?.word, undefined);
+    assert.equal(
+      (
+        await emit(b.socket, "game:stroke", {
+          points: [[0.2, 0.3]],
+          color: "#333333",
+          width: 5,
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await emit(a.socket, "game:stroke", {
+          points: [
+            [0.2, 0.3],
+            [0.4, 0.5],
+          ],
+          color: "#333333",
+          width: 5,
+        })
+      ).ok,
+      true,
+    );
+    await emit(b.socket, "chat", { text: a.room!.game!.word });
+    await waitFor(() => !!a.room?.game?.scores[b.user.id]);
+    assert.ok(a.room!.game!.scores[b.user.id] > 100);
+    b.socket.disconnect();
+    await waitFor(
+      () => a.room?.players.find((p) => p.id === b.user.id)?.online === false,
+    );
+    b.socket.connect();
+    await waitFor(
+      () => a.room?.players.find((p) => p.id === b.user.id)?.online === true,
+    );
+    a.socket.disconnect();
+    await waitFor(() => b.room?.owner === b.user.id);
+    assert.equal((await emit(b.socket, "room:close")).ok, true);
+    await waitFor(() => b.room === null);
+    assert.equal(f.rooms.size, 0);
+  } finally {
+    await f.close();
+  }
+});
+test("quiz finishes automatically, records results and returns all players to house", async () => {
+  const f = await fixture(100);
+  try {
+    const a = await f.player("QuizOne"),
+      b = await f.player("QuizTwo");
+    const c = await emit(a.socket, "room:create", {
+      name: "Quiz room",
+      capacity: 8,
+      private: true,
+      map: "house",
+    });
+    await emit(b.socket, "room:join", { code: c.data.code });
+    await emit(a.socket, "game:start", { kind: "quiz" });
+    const g = f.rooms.get(c.data.code)!.game!;
+    await emit(a.socket, "game:answer", { choice: g.questions[0].answer });
+    await waitFor(() => a.room?.game?.phase === "results");
+    assert.equal(
+      (await f.request("/history", undefined, a.cookie)).json().length,
+      1,
+    );
+    assert.equal(
+      (await f.request("/me", undefined, a.cookie)).json().user.games,
+      1,
+    );
+    assert.equal((await emit(b.socket, "game:return")).ok, false);
+    await emit(a.socket, "game:return");
+    await waitFor(() => b.room?.game === null);
+  } finally {
+    await f.close();
+  }
+});
+test("social permissions, blocks, reports and room limits", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.player("FriendlyCat"),
+      b = await f.player("FriendlyDog");
+    assert.equal(
+      (await f.request("/messages/" + b.user.id, { text: "hello" }, a.cookie))
+        .statusCode,
+      400,
+    );
+    await f.request("/friends", { name: "FriendlyDog" }, a.cookie);
+    assert.equal(
+      (await f.request("/social", undefined, b.cookie)).json().incoming.length,
+      1,
+    );
+    await f.request("/friends", { name: "FriendlyCat" }, b.cookie);
+    await f.request("/messages/" + b.user.id, { text: "hello" }, a.cookie);
+    assert.equal(
+      (await f.request("/messages/" + a.user.id, undefined, b.cookie)).json()[0]
+        .text,
+      "hello",
+    );
+    const c = await emit(a.socket, "room:create", {
+      name: "Private room",
+      capacity: 2,
+      private: true,
+      map: "house",
+    });
+    assert.equal(
+      (await f.request("/rooms", undefined, b.cookie)).json().length,
+      0,
+    );
+    await f.request("/blocks", { id: b.user.id }, a.cookie);
+    assert.equal(
+      (await emit(b.socket, "room:join", { code: c.data.code })).ok,
+      false,
+    );
+    assert.equal(
+      (await f.request("/messages/" + b.user.id, { text: "blocked" }, a.cookie))
+        .statusCode,
+      400,
+    );
+    assert.equal(
+      (
+        await f.request(
+          "/reports",
+          { id: b.user.id, reason: "Test moderation report" },
+          a.cookie,
+        )
+      ).statusCode,
+      200,
+    );
+    assert.equal(
+      (f.db.prepare("SELECT count(*) n FROM reports").get() as any).n,
+      1,
+    );
+  } finally {
+    await f.close();
+  }
+});
+test("draw completes all timed rounds and persists a single result per participant", async () => {
+  const f = await fixture(100);
+  try {
+    const a = await f.player("DrawOne"),
+      b = await f.player("DrawTwo");
+    const c = await emit(a.socket, "room:create", {
+      name: "Draw ending",
+      capacity: 8,
+      private: true,
+      map: "house",
+    });
+    await emit(b.socket, "room:join", { code: c.data.code });
+    await emit(a.socket, "game:start", { kind: "draw" });
+    await waitFor(() => a.room?.game?.phase === "results");
+    assert.equal(a.room!.game!.round, 4);
+    assert.equal(
+      (await f.request("/history", undefined, a.cookie)).json().length,
+      1,
+    );
+    await delay(200);
+    assert.equal(
+      (await f.request("/history", undefined, a.cookie)).json().length,
+      1,
+    );
+    await emit(a.socket, "game:return");
+    await waitFor(() => b.room?.game === null);
+  } finally {
+    await f.close();
+  }
+});
+test("socket origin, unauthenticated access, malformed packets and hard capacity are rejected", async () => {
+  const f = await fixture();
+  try {
+    const rejected = io(f.url, {
+      extraHeaders: { Origin: "https://wrong.example" },
+      transports: ["websocket"],
+      reconnection: false,
+    });
+    await new Promise<void>((r) =>
+      rejected.on("connect_error", () => {
+        rejected.disconnect();
+        r();
+      }),
+    );
+    const a = await f.player("LimitOne"),
+      b = await f.player("LimitTwo"),
+      c = await f.player("LimitThree");
+    const res = await emit(a.socket, "room:create", {
+      name: "Two only",
+      capacity: 2,
+      private: true,
+      map: "house",
+    });
+    await emit(b.socket, "room:join", { code: res.data.code });
+    assert.equal(
+      (await emit(c.socket, "room:join", { code: res.data.code })).ok,
+      false,
+    );
+    assert.equal(
+      (await emit(c.socket, "chat", { text: "not a member" })).ok,
+      false,
+    );
+    assert.equal(
+      (await emit(a.socket, "move", { x: null, z: 0, jump: "bad" })).ok,
+      false,
+    );
+    assert.equal(
+      (await emit(a.socket, "room:settings", { capacity: 1, private: true }))
+        .ok,
+      false,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("SQLite users and sessions survive closing and reopening the database", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { openDB, createUser, session, resolveSession } =
+    await import("../server/src/db.js");
+  const dir = await mkdtemp(join(tmpdir(), "playnest-durable-"));
+  try {
+    const path = join(dir, "store.db");
+    const first = openDB(path);
+    const user = await createUser(first, "PersistentCat", "safe-long-password");
+    const token = session(first, user.id);
+    first.close();
+    const second = openDB(path);
+    try {
+      const restored = resolveSession(second, token);
+      assert.equal(restored?.id, user.id);
+      assert.equal(restored?.name, "PersistentCat");
+      assert.equal(restored?.guest, false);
+    } finally {
+      second.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

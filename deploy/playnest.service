@@ -1,0 +1,27 @@
+[Unit]
+Description=PlayNest multiplayer server
+After=network.target
+
+[Service]
+Type=simple
+User=playnest
+Group=playnest
+WorkingDirectory=/opt/playnest/current
+EnvironmentFile=/etc/playnest.env
+ExecStart=/usr/bin/node server/dist/server/src/index.js
+Restart=on-failure
+RestartSec=5
+StateDirectory=playnest
+MemoryHigh=600M
+MemoryMax=750M
+CPUQuota=85%
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/playnest
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
