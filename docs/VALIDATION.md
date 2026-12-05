@@ -1,5 +1,7 @@
 # Validation · 5 December 2026
 
+For the later Retro Party redesign, see [RETRO-PARTY.md](RETRO-PARTY.md): 9 server tests and 3 browser scenarios pass. The measurements below document the original Alpha baseline.
+
 Commands were run in the selected Cloud environment with Node.js 24.22.3 and npm 11.19.1. No VPS was deployed and no external production system was load-tested.
 
 ## Automated checks

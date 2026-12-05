@@ -1,6 +1,6 @@
 # PlayNest · 0.1 Alpha
 
-**Your Place to Play.** Browser multiplayer for a small group of friends. Original procedural 3D house, server-authoritative rooms and movement, text chat, PlayDraw and PlayQuiz. No paid features or enabled voice chat.
+**Your Place to Play.** PlayNest OS is an original Retro Party desktop for a small group of friends. Drag and minimize windows, start a room directly with a nickname, choose a game and mark yourself ready. Original procedural 3D house, server-authoritative rooms and movement, text chat, PlayDraw and PlayQuiz. No paid features or enabled voice chat.
 
 ## Run locally
 
@@ -33,6 +33,10 @@ PORT=3000 PUBLIC_ORIGIN=http://localhost:3000 npm start
 ```
 
 For production set `NODE_ENV=production` and an HTTPS `PUBLIC_ORIGIN` (see [deployment](docs/DEPLOYMENT.md)). Production cookies require HTTPS. No VPS has been deployed by this change.
+
+## Retro Party
+
+See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manager, personalization, original synthesized sound, lobby readiness and round settings. Closing the room window offers minimize/leave; the shared 3D house is in the expandable lobby section. Browser checks use port 3100.
 
 ## Implemented
 
