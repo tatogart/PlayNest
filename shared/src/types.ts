@@ -30,6 +30,7 @@ export type Player = {
   rotation: number;
   emote: string;
   online: boolean;
+  ready: boolean;
 };
 export type GameKind = "draw" | "quiz";
 export type Stroke = {
@@ -55,7 +56,15 @@ export type GameView = {
   answer?: number;
   notice?: string;
 };
+export type LobbySettings = {
+  activity: GameKind;
+  drawRounds: number;
+  quizRounds: number;
+  drawSeconds: number;
+  quizSeconds: number;
+};
 export type RoomView = {
+  lobby: LobbySettings;
   code: string;
   name: string;
   owner: string;

@@ -62,6 +62,7 @@ const WORDS = [
   "зонтик",
 ];
 export type Game = {
+  durationMs: number;
   kind: GameKind;
   phase: "playing" | "results";
   round: number;
@@ -83,6 +84,7 @@ export function createGame(
   ids: string[],
   custom?: Question[],
   now = Date.now(),
+  config?: { rounds: number; seconds: number },
 ): Game {
   const source = [...(custom?.length ? custom : QUESTIONS)];
   for (let i = source.length - 1; i > 0; i--) {
@@ -90,13 +92,14 @@ export function createGame(
     [source[i], source[j]] = [source[j], source[i]];
   }
   const g: Game = {
+    durationMs: (config?.seconds ?? (kind === "draw" ? 60 : 20)) * 1000,
     kind,
     phase: "playing",
     round: 0,
     rounds:
       kind === "draw"
-        ? Math.min(ids.length * 2, 8)
-        : Math.min(5, source.length),
+        ? (config?.rounds ?? Math.min(ids.length * 2, 8))
+        : Math.min(config?.rounds ?? 5, source.length),
     endsAt: now,
     scores: Object.fromEntries(ids.map((id) => [id, 0])),
     order: [...ids],
@@ -119,7 +122,7 @@ export function nextRound(g: Game, now = Date.now()) {
     return;
   }
   g.round++;
-  g.endsAt = now + (g.kind === "draw" ? 60000 : 20000);
+  g.endsAt = now + g.durationMs;
   g.drawer = g.order[(g.round - 1) % g.order.length] ?? "";
   g.word = WORDS[randomInt(WORDS.length)];
   g.strokes = [];

@@ -4,6 +4,10 @@
 
 Foundation, accounts/guests/sessions, real rooms, shared procedural house, authoritative movement, room chat, Draw and Quiz game loops, friends and DMs, basic safety tools, CI and deploy templates. Validation results are in docs/VALIDATION.md.
 
+## Retro Party redesign
+
+Delivered PlayNest OS desktop, movable/minimizable persistent windows, a taskbar/Start menu, original pixel graphics/cursors/synth sounds, themes/wallpapers, real ready states and configurable rounds. Draw and Quiz have distinct retro interfaces. Existing games, account APIs and database schema are retained. See docs/RETRO-PARTY.md.
+
 ## Before public Alpha release
 
 - Validate on the actual 1 vCPU / 1 GB Ubuntu 24.04 host and real low-end phones; tune `MAX_ROOMS` / `MAX_PLAYERS` from measurements.

@@ -28,6 +28,14 @@ export default function Game() {
   const user = useStore((s) => s.user)!;
   const g = room.game!;
   const [now, setNow] = useState(Date.now());
+  const [intro, setIntro] = useState(true);
+  const [selected, setSelected] = useState<number | null>(null);
+  useEffect(() => {
+    setSelected(null);
+    setIntro(g.phase === "playing");
+    const timer = setTimeout(() => setIntro(false), 1400);
+    return () => clearTimeout(timer);
+  }, [g.round, g.kind, g.phase]);
   const [color, setColor] = useState("#33314d");
   const [width, setWidth] = useState(5);
   const ref = useRef<HTMLCanvasElement>(null);
@@ -73,13 +81,28 @@ export default function Game() {
   };
   const ranking = Object.entries(g.scores).sort((a, b) => b[1] - a[1]);
   return (
-    <div className="game-area">
+    <div className={"game-area game-" + g.kind}>
+      {intro && g.phase === "playing" && (
+        <div className="round-announcement" aria-live="polite">
+          ✦ Раунд {g.round} ·{" "}
+          {g.kind === "draw" ? "Кисти наготове!" : "Вы в эфире!"} ✦
+        </div>
+      )}
       <div className="game-heading">
         <div>
-          <span className="eyebrow">ВМЕСТЕ ИНТЕРЕСНЕЕ</span>
+          <span className="eyebrow">
+            {g.kind === "draw"
+              ? "PAINT.EXE / PLAYNEST EDITION"
+              : "LIVE FROM THE PLAYNEST STUDIO"}
+          </span>
           <h2>{g.kind === "draw" ? "PlayDraw" : "PlayQuiz"}</h2>
         </div>
-        <div className="timer">
+        <div
+          className={
+            "timer " +
+            (g.phase === "playing" && g.endsAt - now < 10000 ? "urgent" : "")
+          }
+        >
           <Clock3 size={17} />
           {Math.max(0, Math.ceil((g.endsAt - now) / 1000))} с
         </div>
@@ -106,14 +129,18 @@ export default function Game() {
               className="primary"
               onClick={() => safe(action("game:return"))}
             >
-              <ArrowLeft size={17} /> Вернуться в дом
+              <ArrowLeft size={17} /> Вернуться в лобби
             </button>
           ) : (
-            <p>Владелец вернёт всех в дом</p>
+            <p>Владелец вернёт всех в лобби</p>
           )}
         </div>
       ) : g.kind === "draw" ? (
         <>
+          <div className="editor-toolbar">
+            <span>✎ Кисть</span>
+            <span>playdraw.bmp · 900 × 540 px</span>
+          </div>
           <div className="draw-word">
             {drawer ? (
               <>
@@ -216,12 +243,20 @@ export default function Game() {
             {g.question?.options.map((option, i) => (
               <button
                 key={i}
+                className={selected === i ? "is-selected" : ""}
+                aria-pressed={selected === i}
                 disabled={g.answered?.includes(user.id) || now >= g.endsAt}
-                onClick={() => safe(action("game:answer", { choice: i }))}
+                onClick={() =>
+                  safe(
+                    action("game:answer", { choice: i }).then(() =>
+                      setSelected(i),
+                    ),
+                  )
+                }
               >
                 <b>{"ABCD"[i]}</b>
                 {option}
-                {g.answered?.includes(user.id) && <Check size={16} />}
+                {selected === i && <Check size={16} />}
               </button>
             ))}
           </div>
