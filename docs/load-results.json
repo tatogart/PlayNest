@@ -1,0 +1,14 @@
+{
+  "at": "2026-12-05T14:58:10.710Z",
+  "scenario": "8 real WebSocket clients, one room, 10 Hz input; separate server process with 128 MB V8 heap cap",
+  "durationSeconds": 11.66,
+  "measurementSeconds": 11.39,
+  "serverRssMiB": 94.7,
+  "idleRssMiB": 64.7,
+  "serverCpuOneCorePercent": 6.7,
+  "ackP95Ms": 25.76,
+  "positionMessages": 892,
+  "approxPositionPayloadBytes": 955476,
+  "errors": 0,
+  "limitation": "Cloud host and loopback network, not the target VPS; 128 MB is only the V8 heap cap, not an OS memory limit. Not a capacity or low-end-device certification."
+}

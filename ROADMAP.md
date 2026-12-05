@@ -1,0 +1,30 @@
+# PlayNest roadmap
+
+## Delivered in this PR
+
+Foundation, accounts/guests/sessions, real rooms, shared procedural house, authoritative movement, room chat, Draw and Quiz game loops, friends and DMs, basic safety tools, CI and deploy templates. Validation results are in docs/VALIDATION.md.
+
+## Before public Alpha release
+
+- Validate on the actual 1 vCPU / 1 GB Ubuntu 24.04 host and real low-end phones; tune `MAX_ROOMS` / `MAX_PLAYERS` from measurements.
+- Human visual/mobile playtesting, accessibility audit, sustained reconnect/soak tests and real constrained-memory tests.
+- Install domain, HTTPS certificates, backups and manual report-review operations; confirm safety copy and moderation staffing.
+- Add password recovery and safe guest upgrade; establish retention/deletion policy for inactive accounts, reports and game history.
+- Expand moderation beyond a simple word/link filter, define a Russian-language moderation policy, add operator interface and audit trail.
+- Harden long-lived operation: bounded retention/pruning for history/reports, inactive guest cleanup and per-account login lockout shared across source IPs.
+- Expanded question bank, round answer reveal and detailed game result history.
+
+## Next functional stages (not implemented)
+
+1. PlayBoard: tic-tac-toe → connect four → memory; each with authority and disconnect tests.
+2. PlayRace and PlayHide: checkpoints, race timing, seekers, hiding/search phases and collision maps.
+3. PlayParty: associations, voting, reaction challenges and collaborative puzzles.
+4. More House areas: real yard, TV, object interactions, richer clothing/accessories and dances.
+5. Social: dedicated recent players, invitations/inbox, granular profile privacy, more achievements/statistics.
+6. URL routing/history, deep links to sections, improved screen-reader/touch camera experience and low quality graphics mode.
+7. Optional WebRTC voice only after safety, permission and mobile checks. No media over Socket.IO.
+8. Currency/store after Alpha. No real-money payments in Alpha.
+
+## Infrastructure evolution
+
+Single Node process with SQLite WAL and in-memory rooms first. Add process-level CPU/RAM telemetry, longer performance traces, reconnect-resume protocol and crash recovery only as evidence warrants. Do not build assets on the small VPS or deploy heavy containers by default.

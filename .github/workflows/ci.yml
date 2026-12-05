@@ -12,6 +12,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
@@ -20,3 +21,16 @@ jobs:
         with:
           name: browser-results
           path: test-results/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: playnest-alpha-build
+          path: |
+            client/dist
+            server/dist
+            package.json
+            package-lock.json
+            client/package.json
+            server/package.json
+            shared/package.json
+            games/package.json
+            deploy

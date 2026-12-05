@@ -1,1 +1,54 @@
-# PlayNest
+# PlayNest · 0.1 Alpha
+
+**Your Place to Play.** Browser multiplayer for a small group of friends. Original procedural 3D house, server-authoritative rooms and movement, text chat, PlayDraw and PlayQuiz. No paid features or enabled voice chat.
+
+## Run locally
+
+Requires **Node.js 24 LTS**, npm and a browser with WebGL for the house (2D games also work without WebGL).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000 in two independent browser profiles. Join as guests or register (10+ character password), create a room and share `/room/ABC234` or its code. At least two connected players are required to start a game. The room owner starts activities; all participants return together after the results screen.
+
+The Vite server proxies `/api` and `/socket.io` to Fastify on 3001. Default allowed origin is `http://localhost:3000`; set `PUBLIC_ORIGIN` to the exact browser origin when using a different hostname. SQLite creates `data/playnest.db` automatically. Guests retain their identity for the life of their 30-day cookie; registration is needed for signing in from another browser.
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+npm run load
+```
+
+If the environment has a read-only home, use `npm ci --cache /tmp/playnest-npm-cache` and set `PLAYWRIGHT_BROWSERS_PATH=/tmp/playnest-browsers` for both browser installation and testing.
+
+Run the built app from the repository root:
+
+```sh
+PORT=3000 PUBLIC_ORIGIN=http://localhost:3000 npm start
+```
+
+For production set `NODE_ENV=production` and an HTTPS `PUBLIC_ORIGIN` (see [deployment](docs/DEPLOYMENT.md)). Production cookies require HTTPS. No VPS has been deployed by this change.
+
+## Implemented
+
+- React/TypeScript/Vite, Zustand, lazy-loaded React Three Fiber/Three.js house; original illustrations and low-poly avatars.
+- Guest accounts, registration, scrypt password hashes, case-insensitive unique nicknames, persistent profiles/settings/history, revocable hashed sessions and logout.
+- Public/private rooms, 2–8 seats, link/code invitations, two map palettes, owner transfer, kick/close, 30-second reconnect grace and owner reassignment.
+- Server movement inputs at 10 Hz, normalized speed, world/furniture bounds, client interpolation, mouse orbit, jump, nearby sofa seating, emotes and touch controls.
+- PlayDraw: secret word, drawing authority, network strokes, guesses, scoring, 60-second rounds, rotating drawers, results, disconnect handling, return to house.
+- PlayQuiz: shuffled questions, server clock/scoring, one answer per round, 20-second rounds, results, custom validated sets of 3–20 questions.
+- Friend requests/acceptance/removal, presence, friend-only private messages, room chat, emoji/reactions, typing, blocks and stored moderation reports.
+- Responsive dark/light UI, profile customization, reduced-motion preference, bounded room/chat/packet limits, rate limits, origin checks, security headers and deployment/CI files.
+
+## Scope and limitations
+
+This is a playable Alpha implementation, not completion of the full product specification. [ROADMAP.md](ROADMAP.md) tracks remaining games and social features. Rooms, messages in rooms and in-progress games are in RAM and end on restart; identity, friends, private messages, settings and completed results persist. One active socket per account is supported. Server restarts do not resume games. The garden is a house palette variation, not a separate outdoor world. No password recovery or guest-to-account conversion is provided yet. Each quiz result does not yet include explanations for all questions.
+
+Chat uses plain React text rendering, length/rate limits and a basic English word/link filter, not comprehensive automated moderation. Reports require manual review; no moderator is guaranteed to be online. Blocks remove shared room access and prevent friend/DM contact in either direction. A private room is accessible to anyone with its invitation code. Browser history navigation inside the application is not a full router; invitations load directly by URL.
+
+CPU/RAM performance measured in Cloud is not proof of capacity on the target VPS. See [validation](docs/VALIDATION.md), [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md) and [deployment](docs/DEPLOYMENT.md). All times and scores use the server clock. SQLite is single-host; do not run multiple server instances against independent room state.
