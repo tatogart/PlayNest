@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
+import { useDesktop } from "./desktop";
 import { useStore, action, safe } from "./store";
 import type { Avatar as AvatarType, Player } from "../../shared/src/types";
 const zero = { x: 0, z: 0 };
@@ -248,6 +249,10 @@ function Scene({ labels }: { labels: LabelRefs }) {
   );
 }
 export default function World() {
+  const visible = useDesktop(
+    (s) =>
+      s.active === "room" && !s.windows.find((w) => w.id === "room")?.minimized,
+  );
   const labels = useRef(new Map<string, HTMLDivElement>());
   const players = useStore((s) => s.room?.players ?? []);
   const joy = useRef(zero);
@@ -256,6 +261,7 @@ export default function World() {
   useEffect(() => {
     const keys = new Set<string>();
     const down = (e: KeyboardEvent) => {
+      if (useDesktop.getState().active !== "room") return;
       if (
         (e.target as HTMLElement).matches("input,textarea,select") ||
         document.querySelector('[role="dialog"]')
@@ -277,6 +283,11 @@ export default function World() {
     window.addEventListener("blur", blur);
     const timer = setInterval(() => {
       if (!useStore.getState().connected) return;
+      if (useDesktop.getState().active !== "room") {
+        keys.clear();
+        joy.current = zero;
+        return;
+      }
       safe(
         action("move", {
           x:
@@ -306,6 +317,7 @@ export default function World() {
         </div>
       ) : (
         <Canvas
+          frameloop={visible ? "always" : "never"}
           shadows
           dpr={[1, 1.5]}
           camera={{ position: [14, 14, 18], fov: 42 }}

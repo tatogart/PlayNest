@@ -68,6 +68,7 @@ type Member = Player & {
   disconnectAt: number;
 };
 type Room = {
+  lobby: import("../../shared/src/types.js").LobbySettings;
   code: string;
   name: string;
   owner: string;
@@ -151,16 +152,14 @@ export async function buildApp(options: Options = {}) {
   });
   app.setErrorHandler((err, req, reply) => {
     const e = err as Error & { statusCode?: number };
-    reply
-      .code(e instanceof z.ZodError ? 400 : (e.statusCode ?? 400))
-      .send({
-        error:
-          e instanceof z.ZodError
-            ? "Проверьте введённые данные"
-            : (e.statusCode ?? 400) < 500
-              ? e.message
-              : "Ошибка сервера",
-      });
+    reply.code(e instanceof z.ZodError ? 400 : (e.statusCode ?? 400)).send({
+      error:
+        e instanceof z.ZodError
+          ? "Проверьте введённые данные"
+          : (e.statusCode ?? 400) < 500
+            ? e.message
+            : "Ошибка сервера",
+    });
   });
   const issueCookie = (reply: any, id: string) =>
     reply.setCookie("pn_session", session(db, id), {
@@ -462,6 +461,7 @@ export async function buildApp(options: Options = {}) {
   function view(r: Room, id: string): RoomView {
     return {
       code: r.code,
+      lobby: r.lobby,
       name: r.name,
       owner: r.owner,
       capacity: r.capacity,
@@ -614,6 +614,7 @@ export async function buildApp(options: Options = {}) {
         rotation: 0,
         emote: "",
         online: true,
+        ready: id === r.owner,
         input: { x: 0, z: 0, jump: false },
         lastJump: 0,
         sessionHash: s.data.sessionHash,
@@ -644,6 +645,13 @@ export async function buildApp(options: Options = {}) {
       } while (rooms.has(code));
       const r: Room = {
         ...b,
+        lobby: {
+          activity: "draw",
+          drawRounds: 4,
+          quizRounds: 5,
+          drawSeconds: 60,
+          quizSeconds: 20,
+        },
         code,
         owner: id,
         players: new Map(),
@@ -686,16 +694,46 @@ export async function buildApp(options: Options = {}) {
         throw Error("Игрок недоступен");
       leave(target);
     });
-    on("room:settings", 2, (data) => {
+    on("room:settings", 5, (data) => {
       const { r } = own(s);
+      if (r.game?.phase === "playing")
+        throw Error("Настройки доступны между играми");
       const b = z
         .object({
           private: z.boolean(),
           capacity: z.number().int().min(2).max(8),
+          lobby: z
+            .object({
+              activity: z.enum(["draw", "quiz"]),
+              drawRounds: z.number().int().min(2).max(8),
+              quizRounds: z.number().int().min(3).max(8),
+              drawSeconds: z.union([
+                z.literal(30),
+                z.literal(60),
+                z.literal(90),
+              ]),
+              quizSeconds: z.union([
+                z.literal(10),
+                z.literal(20),
+                z.literal(30),
+              ]),
+            })
+            .optional(),
         })
         .parse(data);
       if (b.capacity < r.players.size) throw Error("В комнате больше игроков");
+      const changed =
+        b.lobby && JSON.stringify(b.lobby) !== JSON.stringify(r.lobby);
       Object.assign(r, b);
+      if (changed)
+        for (const member of r.players.values())
+          member.ready = member.id === r.owner;
+      broadcast(r);
+    });
+    on("room:ready", 3, (data) => {
+      const { r, p } = current(s);
+      if (r.game?.phase === "playing") throw Error("Раунд уже начался");
+      p.ready = z.boolean().parse(data?.ready);
       broadcast(r);
     });
     on("move", 16, (data) => {
@@ -775,7 +813,14 @@ export async function buildApp(options: Options = {}) {
         .map((p) => p.id);
       if (ids.length < 2) throw Error("Для игры нужны минимум два игрока");
       if (r.game?.phase === "playing") throw Error("Игра уже идёт");
-      r.game = createGame(b.kind, ids, b.questions);
+      if (ids.some((id) => !r.players.get(id)!.ready))
+        throw Error("Дождитесь готовности всех игроков");
+      const config = {
+        rounds: b.kind === "draw" ? r.lobby.drawRounds : r.lobby.quizRounds,
+        seconds: b.kind === "draw" ? r.lobby.drawSeconds : r.lobby.quizSeconds,
+      };
+      r.lobby.activity = b.kind;
+      r.game = createGame(b.kind, ids, b.questions, Date.now(), config);
       if (options.roundMs) r.game.endsAt = Date.now() + options.roundMs;
       broadcast(r);
     });
@@ -837,6 +882,8 @@ export async function buildApp(options: Options = {}) {
       const { r } = own(s);
       if (r.game?.phase === "playing") throw Error("Дождитесь завершения игры");
       r.game = null;
+      for (const player of r.players.values())
+        player.ready = player.id === r.owner;
       broadcast(r);
     });
     s.on("disconnect", () => {

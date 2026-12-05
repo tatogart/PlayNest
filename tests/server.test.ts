@@ -186,6 +186,7 @@ test("two real socket clients: room ownership, bounds, chat, drawing secrets, re
     await emit(a.socket, "chat", { text: "Привет <script>test</script>" });
     await waitFor(() => b.room!.messages.length === 1);
     assert.equal(b.room!.messages[0].text, "Привет <script>test</script>");
+    await emit(b.socket, "room:ready", { ready: true });
     assert.equal(
       (await emit(a.socket, "game:start", { kind: "draw" })).ok,
       true,
@@ -248,6 +249,7 @@ test("quiz finishes automatically, records results and returns all players to ho
       map: "house",
     });
     await emit(b.socket, "room:join", { code: c.data.code });
+    await emit(b.socket, "room:ready", { ready: true });
     await emit(a.socket, "game:start", { kind: "quiz" });
     const g = f.rooms.get(c.data.code)!.game!;
     await emit(a.socket, "game:answer", { choice: g.questions[0].answer });
@@ -339,6 +341,7 @@ test("draw completes all timed rounds and persists a single result per participa
       map: "house",
     });
     await emit(b.socket, "room:join", { code: c.data.code });
+    await emit(b.socket, "room:ready", { ready: true });
     await emit(a.socket, "game:start", { kind: "draw" });
     await waitFor(() => a.room?.game?.phase === "results");
     assert.equal(a.room!.game!.round, 4);
@@ -427,5 +430,81 @@ test("SQLite users and sessions survive closing and reopening the database", asy
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("lobby readiness is authoritative and round settings are validated without changing the database", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.player("RetroHost"),
+      b = await f.player("RetroFriend");
+    const c = await emit(a.socket, "room:create", {
+      name: "Retro Party",
+      capacity: 8,
+      private: true,
+      map: "house",
+    });
+    await emit(b.socket, "room:join", { code: c.data.code });
+    assert.equal(b.room!.players.find((p) => p.id === b.user.id)?.ready, false);
+    assert.equal(
+      (await emit(a.socket, "game:start", { kind: "draw" })).ok,
+      false,
+    );
+    await delay(1050);
+    const lobby = {
+      activity: "draw",
+      drawRounds: 2,
+      quizRounds: 3,
+      drawSeconds: 30,
+      quizSeconds: 10,
+    };
+    assert.equal(
+      (
+        await emit(b.socket, "room:settings", {
+          capacity: 8,
+          private: true,
+          lobby,
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await emit(a.socket, "room:settings", {
+          capacity: 8,
+          private: true,
+          lobby: { ...lobby, drawRounds: 999 },
+        })
+      ).ok,
+      false,
+    );
+    await emit(b.socket, "room:ready", { ready: true });
+    assert.equal(
+      (
+        await emit(a.socket, "room:settings", {
+          capacity: 8,
+          private: true,
+          lobby,
+        })
+      ).ok,
+      true,
+    );
+    await waitFor(() => b.room!.lobby.drawRounds === 2);
+    assert.equal(b.room!.players.find((p) => p.id === b.user.id)?.ready, false);
+    await emit(b.socket, "room:ready", { ready: true });
+    assert.equal(
+      (await emit(a.socket, "game:start", { kind: "draw" })).ok,
+      true,
+    );
+    await waitFor(() => a.room?.game?.kind === "draw");
+    assert.equal(a.room!.game!.rounds, 2);
+    assert.ok(a.room!.game!.endsAt - Date.now() <= 30000);
+    assert.ok(a.room!.game!.endsAt - Date.now() > 28000);
+    assert.equal(
+      (await emit(b.socket, "room:ready", { ready: false })).ok,
+      false,
+    );
+  } finally {
+    await f.close();
   }
 });
