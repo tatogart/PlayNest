@@ -1,0 +1,5 @@
+{
+  "name": "@playnest/shared",
+  "private": true,
+  "type": "module"
+}
