@@ -28,10 +28,11 @@ export type DesktopWindow = {
   order: number;
 };
 export type Preferences = {
-  wallpaper: "confetti" | "grid" | "mint";
+  wallpaper: "plain" | "dusk" | "confetti" | "grid" | "mint";
   accent: "purple" | "blue" | "mint";
   volume: number;
   muted: boolean;
+  typingSounds: boolean;
   theme: "light" | "dark" | "classic" | "system";
   language: "ru" | "en";
   quality: "low" | "medium" | "high";
@@ -111,10 +112,11 @@ export const useDesktop = create<Desktop>()(
       windows: [],
       active: null,
       preferences: {
-        wallpaper: "grid",
+        wallpaper: "plain",
         accent: "purple",
         volume: 0.35,
         muted: false,
+        typingSounds: false,
         theme: "dark",
         language: "ru",
         quality: "medium",

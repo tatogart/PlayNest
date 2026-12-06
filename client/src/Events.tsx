@@ -11,12 +11,29 @@ export default function SoundBridge() {
     message?: string;
     round?: string;
     phase?: string;
+    event?: string;
+    ready?: boolean;
   }>({ ids: [] });
   useEffect(() => {
     const unlock = () => unlockSound();
     const click = (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest("button")) playSound("click");
     };
+    const typing = (e: KeyboardEvent) => {
+      const target = e.target as HTMLInputElement;
+      if (
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        e.key.length === 1 &&
+        target.matches(
+          "input:not([type=password]):not([type=range]):not([type=checkbox]), textarea",
+        )
+      )
+        playSound("typing");
+    };
+    document.addEventListener("keydown", typing);
     document.addEventListener("pointerdown", unlock, { once: true });
     document.addEventListener("keydown", unlock, { once: true });
     document.addEventListener("click", click);
@@ -24,12 +41,18 @@ export default function SoundBridge() {
       document.removeEventListener("pointerdown", unlock);
       document.removeEventListener("keydown", unlock);
       document.removeEventListener("click", click);
+      document.removeEventListener("keydown", typing);
     };
   }, []);
   useEffect(() => {
     const old = previous.current;
     const ids = room?.players.map((p) => p.id) ?? [];
     const message = room?.messages.at(-1);
+    const ready = room?.players.find((p) => p.id === user?.id)?.ready;
+    if (room?.code !== old.code) playSound(room ? "join" : "leave");
+    if (room?.event && room.event.id !== old.event)
+      playSound(room.event.kind === "secret" ? "secret" : "event");
+    if (ready && !old.ready) playSound("ready");
     const round = room?.game ? room.game.kind + room.game.round : undefined;
     if (old.code === room?.code && ids.some((id) => !old.ids.includes(id)))
       playSound("friend");
@@ -51,9 +74,13 @@ export default function SoundBridge() {
       message: message?.id,
       round,
       phase: room?.game?.phase,
+      event: room?.event?.id,
+      ready,
     };
   }, [
     room?.code,
+    room?.event?.id,
+    room?.players.find((p) => p.id === user?.id)?.ready,
     room?.players.map((p) => p.id).join(","),
     room?.messages.at(-1)?.id,
     room?.game?.round,

@@ -2,14 +2,8 @@ import { useEffect, useState } from "react";
 import { api, action, safe, useStore } from "./store";
 import { useDesktop, type Preferences } from "./desktop";
 import { L, useLocale } from "./locale";
-import {
-  MAPS,
-  type WorldMap,
-  type UserSettings,
-  type Avatar,
-} from "../../shared/src/types";
-import { WORLD_NAMES } from "../../shared/src/world";
-import { playSound } from "./sound";
+import { type UserSettings, type Avatar } from "../../shared/src/types";
+import { playSound, SOUND_NAMES, type Sound } from "./sound";
 export function RoomsApp({
   intent = "create",
 }: {
@@ -18,7 +12,6 @@ export function RoomsApp({
   const user = useStore((s) => s.user);
   const [nickname, setNickname] = useState("");
   const [name, setName] = useState("Private Room");
-  const [map, setMap] = useState<WorldMap>("office");
   const [capacity, setCapacity] = useState(8);
   const [code, setCode] = useState(location.pathname.split("/room/")[1] ?? "");
   const [busy, setBusy] = useState(false);
@@ -70,7 +63,7 @@ export function RoomsApp({
             await action(
               mode === "create" ? "room:create" : "room:join",
               mode === "create"
-                ? { name, map, capacity, private: true }
+                ? { name, map: "office", capacity, private: true }
                 : { code },
             );
           } catch (e) {
@@ -107,20 +100,6 @@ export function RoomsApp({
               />
             </label>
             <div className="form-row">
-              <label>
-                {L("Пространство", "Space")}
-                <select
-                  aria-label="Space"
-                  value={map}
-                  onChange={(e) => setMap(e.target.value as WorldMap)}
-                >
-                  {MAPS.slice(0, 5).map((m) => (
-                    <option key={m} value={m}>
-                      {WORLD_NAMES[m]}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <label>
                 {L("Мест", "Players")}
                 <select
@@ -171,6 +150,7 @@ export function SettingsApp() {
   const user = useStore((s) => s.user);
   const { preferences: p, setPreferences } = useDesktop();
   const [sessions, setSessions] = useState<any[]>([]);
+  const [sample, setSample] = useState<Sound>("startup");
   const [confirm, setConfirm] = useState("");
   const [password, setPassword] = useState("");
   useEffect(() => {
@@ -199,9 +179,9 @@ export function SettingsApp() {
               save({ theme: e.target.value as UserSettings["theme"] })
             }
           >
-            <option value="dark">Dark</option>
-            <option value="classic">Classic</option>
-            <option value="system">System</option>
+            <option value="dark">{L("Тёмная", "Dark")}</option>
+            <option value="classic">{L("Светлая", "Light")}</option>
+            <option value="system">{L("Как в системе", "System")}</option>
           </select>
         </label>
         <label>
@@ -213,20 +193,6 @@ export function SettingsApp() {
           >
             <option value="ru">Русский</option>
             <option value="en">English</option>
-          </select>
-        </label>
-        <label>
-          {L("Графика", "Graphics")}
-          <select
-            aria-label="Graphics"
-            value={p.quality}
-            onChange={(e) =>
-              save({ quality: e.target.value as UserSettings["quality"] })
-            }
-          >
-            <option value="low">{L("Низкая", "Low")}</option>
-            <option value="medium">{L("Средняя", "Medium")}</option>
-            <option value="high">{L("Высокая", "High")}</option>
           </select>
         </label>
         <label>
@@ -256,7 +222,9 @@ export function SettingsApp() {
               save({ wallpaper: e.target.value as UserSettings["wallpaper"] })
             }
           >
-            <option value="grid">Grid</option>
+            <option value="plain">{L("Без узора", "Plain")}</option>
+            <option value="dusk">{L("Тихий вечер", "Quiet evening")}</option>
+            <option value="grid">{L("Сетка", "Grid")}</option>
             <option value="confetti">Confetti</option>
             <option value="mint">Mint</option>
           </select>
@@ -324,13 +292,40 @@ export function SettingsApp() {
           }
         />
       </label>
-      <button
-        className="secondary"
-        disabled={p.muted}
-        onClick={() => playSound("startup")}
-      >
-        {L("Проверить звук", "Test sound")}
-      </button>
+      <label className="checkbox">
+        <input
+          aria-label="Keyboard sounds"
+          type="checkbox"
+          checked={p.typingSounds}
+          onChange={(e) => save({ typingSounds: e.target.checked })}
+        />
+        {L("Звуки клавиш", "Keyboard sounds")}
+      </label>
+      <div className="sound-preview">
+        <label>
+          {L("Прослушать звук", "Preview sound")}
+          <select
+            aria-label="Sound preview"
+            value={sample}
+            onChange={(e) => setSample(e.target.value as Sound)}
+          >
+            {(Object.keys(SOUND_NAMES) as Sound[])
+              .filter((key) => key !== "typing")
+              .map((key) => (
+                <option key={key} value={key}>
+                  {L(...SOUND_NAMES[key])}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button
+          className="secondary"
+          disabled={p.muted || p.volume === 0}
+          onClick={() => playSound(sample)}
+        >
+          {L("Прослушать", "Listen")}
+        </button>
+      </div>
       {user && (
         <>
           <h3>{L("Активные сессии", "Active sessions")}</h3>
@@ -529,14 +524,8 @@ export function HelpApp() {
       <h2>Help.exe</h2>
       <p>
         {L(
-          "WASD — движение. Мышь или касание — камера. Space — прыжок. E — взаимодействие с ближайшим компьютером.",
-          "WASD to move. Mouse or touch to orbit. Space to jump. E to use a nearby computer.",
-        )}
-      </p>
-      <p>
-        {L(
-          "Компьютеры открывают PlayNest OS. Сядьте на диван, включите свет или найдите скрытый терминал. В меню доступны те же приложения.",
-          "Computers open PlayNest OS. Sit on the sofa, use the lights or find the hidden terminal. The game menu also opens every application.",
+          "Создайте приватную комнату или войдите по коду. В Play.exe находятся игроки, чат и запуск активности. Остальные приложения доступны в меню PlayNest.",
+          "Create a private room or join with a code. Play.exe contains players, chat and activities. Open other applications from the PlayNest menu.",
         )}
       </p>
       <p>

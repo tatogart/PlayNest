@@ -43,3 +43,7 @@ Still planned (not presented as ready):
 - Real email transport/reset tokens/email verification, physical low-end/mobile Safari testing, human audio review and capacity certification on the target VPS.
 
 A verified SQLite backup was created under ignored `data/backups/` before running the new preview. The migration is additive and idempotent and has a dedicated legacy-data regression test. No production host was touched.
+
+## Owner's follow-up: remove waiting scenes
+
+The owner clarified that the dictated request meant “remove clutter and 3D waiting rooms.” The UI now uses a quiet wallpaper and direct 2D multiplayer lobby; 3D code remains outside the loaded interface. Removed empty-seat decorations and duplicate activity selection, clarified Light/Dark/System, added text-free wallpapers and eight additional original sound cues. An opt-in release updater and manual GitHub build/publish workflow are prepared with integrity/backup/rollback tests. No release, timer or deployment has been executed. Email confirmation remains a later step requiring a real delivery provider.

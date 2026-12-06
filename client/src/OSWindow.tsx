@@ -1,7 +1,8 @@
+import { playSound } from "./sound";
 import { useStore } from "./store";
 import { GAME_APPS } from "./apps";
 import { L, t } from "./locale";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   useDesktop,
   constrainWindow,
@@ -20,6 +21,7 @@ export default function OSWindow({
 }) {
   const { active, focus, minimize, close, move } = useDesktop();
   const kind = useStore((s) => s.room?.game?.kind);
+  const phase = useStore((s) => s.room?.game?.phase);
   const connected = useStore((s) => s.connected);
   const title =
     w.id === "room" && kind
@@ -36,6 +38,10 @@ export default function OSWindow({
     null,
   );
   const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (w.id === "room")
+      ref.current?.querySelector(".window-content")?.scrollTo({ top: 0 });
+  }, [w.id, kind, phase]);
   const current = position ?? w;
   return (
     <section
@@ -135,13 +141,17 @@ export default function OSWindow({
         <div className="window-actions">
           <button
             aria-label={t("Свернуть ") + title}
-            onClick={() => minimize(w.id)}
+            onClick={() => {
+              minimize(w.id);
+              playSound("minimize");
+            }}
           >
             _
           </button>
           <button
             aria-label={t("Закрыть ") + title}
             onClick={() => {
+              playSound("close");
               if (onClose) onClose();
               else close(w.id);
             }}

@@ -21,18 +21,9 @@ export function Lobby({ custom }: { custom: () => void }) {
     );
   return (
     <section className="party-lobby">
-      <div className="lobby-intro">
-        <span className="sticker small">MULTIPLAYER CLUB</span>
-        <h2>
-          {t(" Компания собирается")}
-          <span className="waiting-dots">...</span>
-        </h2>
-        <p>{t("Занимайте места. Сейчас будет весело.")}</p>
-      </div>
       <div className="lobby-seats">
-        {Array.from({ length: room.capacity }, (_, i) => {
-          const p = room.players[i];
-          return p ? (
+        {room.players.map((p) => {
+          return (
             <div
               className={"lobby-seat " + (p.ready ? "is-ready" : "")}
               key={p.id}
@@ -57,48 +48,13 @@ export function Lobby({ custom }: { custom: () => void }) {
                   ? t("Переподключается")
                   : p.ready
                     ? t("✓ Готов к игре")
-                    : t("Выбирает носки…")}
+                    : L("Ожидает", "Waiting")}
               </small>
-            </div>
-          ) : (
-            <div className="lobby-seat empty-seat" key={i}>
-              <div className="empty-avatar">+</div>
-              <b>{t("Место для друга")}</b>
-              <small>{t("Пока свободно")}</small>
             </div>
           );
         })}
       </div>
       <div className="lobby-controls">
-        <div className="lobby-game-select">
-          <label>{t("Сегодня в программе")}</label>
-          <div className="activity-select">
-            {(["draw", "quiz"] as const).map((kind) => (
-              <button
-                key={kind}
-                aria-label={
-                  kind === "draw"
-                    ? t("Выбрать PlayDraw")
-                    : t("Выбрать PlayQuiz")
-                }
-                aria-pressed={settings.activity === kind}
-                disabled={!owner}
-                onClick={() => update({ activity: kind })}
-              >
-                <PixelIcon kind={kind === "draw" ? "news" : "star"} size={30} />
-                <span>
-                  <b>{kind === "draw" ? "Draw.exe" : "Quiz.exe"}</b>
-                  <small>
-                    {kind === "draw"
-                      ? t("Рисуем что-то гениальное")
-                      : t("Включаем большие мозги")}
-                  </small>
-                </span>
-                {settings.activity === kind && <strong>✓</strong>}
-              </button>
-            ))}
-          </div>
-        </div>
         <label>
           {L("Активность", "Activity")}
           <select

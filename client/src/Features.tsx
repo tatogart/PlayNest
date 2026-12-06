@@ -1,8 +1,6 @@
 import { GAME_APPS } from "./apps";
-import { t, useLocale } from "./locale";
+import { L, t, useLocale } from "./locale";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useRef,
   useState,
@@ -48,7 +46,6 @@ import { Lobby } from "./Lobby";
 import { useDesktop } from "./desktop";
 import type { RoomListing, Social, User } from "../../shared/src/types";
 import { COLORS } from "../../shared/src/types";
-const World = lazy(() => import("./World"));
 export function AvatarBadge({
   user,
   size = 36,
@@ -545,7 +542,8 @@ export function Room({ openJoin }: { openJoin: () => void }) {
   const lastTyped = useRef(0);
   const owner = room.owner === user.id;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    const chat = end.current?.parentElement;
+    if (chat) chat.scrollTop = chat.scrollHeight;
   }, [room.messages.length]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -647,11 +645,9 @@ export function Room({ openJoin }: { openJoin: () => void }) {
           </div>
           <div className="chat-messages" aria-live="polite">
             {!room.messages.length && (
-              <div className="chat-welcome">
-                <span>👋</span>
-                <b>{t("Здесь начинается общение")}</b>
-                <p>{t("Скажите «привет» своей компании!")}</p>
-              </div>
+              <p className="empty">
+                {L("Пока нет сообщений", "No messages yet")}
+              </p>
             )}
             {room.messages.map((m) => (
               <div

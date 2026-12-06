@@ -1,4 +1,4 @@
-/* Retro Social: a game world first, with a compact computer interface. */
+/* Compact retro menu, quiet wallpapers and desktop applications. */
 :root,
 [data-theme="dark"] {
   --bg: #121212;
@@ -30,7 +30,7 @@
   --muted: #60605c;
   --text: #242424;
   --input: #f3f3eb;
-  --desktop: #858a86;
+  --desktop: #d8dbd4;
   --edge-light: #fff;
   --edge-dark: #686862;
   --shadow: #50504b;
@@ -299,13 +299,7 @@ body {
   background-image: none;
 }
 .social-os .os-desktop:before {
-  content: "PlayNest OS";
-  position: absolute;
-  bottom: 15px;
-  right: 18px;
-  font: 11px monospace;
-  color: var(--muted);
-  opacity: 0.4;
+  content: none;
 }
 .social-shortcuts {
   position: absolute;
@@ -1296,4 +1290,117 @@ html[lang="ru"] .social-os .quiz-panel:before {
     max-width: 80%;
     white-space: nowrap;
   }
+}
+
+/* Waiting uses a static desktop: no WebGL, room scenery or wallpaper text. */
+.retro-social {
+  background: var(--desktop);
+}
+.desktop-wallpaper {
+  position: absolute;
+  inset: 0;
+  background-color: var(--desktop);
+}
+.title-menu {
+  left: 50%;
+  transform: translate(-50%, -47%);
+  color: var(--text);
+}
+.social-logo h1 {
+  color: var(--text);
+  text-shadow: none;
+}
+.title-menu nav > button,
+.account-menu button {
+  color: var(--muted);
+}
+.title-menu nav > button:hover,
+.title-menu nav > button:focus-visible {
+  color: var(--text);
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.title-menu nav .menu-play {
+  color: var(--text);
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.room-home h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.room-home p {
+  color: var(--muted);
+  font: 11px monospace;
+  margin-bottom: 22px;
+}
+[data-wallpaper="plain"] :is(.desktop-wallpaper, .social-os .os-desktop) {
+  background-image: none;
+}
+[data-wallpaper="dusk"] :is(.desktop-wallpaper, .social-os .os-desktop) {
+  background-color: #1d2032;
+  background-image: url("/wallpaper-evening.svg");
+  background-position: center bottom;
+  background-size: cover;
+}
+[data-theme="light"][data-wallpaper="dusk"]
+  :is(.desktop-wallpaper, .social-os .os-desktop) {
+  background-color: #d5d9e3;
+  background-blend-mode: soft-light;
+}
+[data-wallpaper="grid"] .desktop-wallpaper {
+  background-image:
+    linear-gradient(#88888812 1px, transparent 1px),
+    linear-gradient(90deg, #88888812 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+[data-wallpaper="confetti"] .desktop-wallpaper {
+  background-image: radial-gradient(#a78bfa22 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+[data-wallpaper="mint"] .desktop-wallpaper {
+  background-color: color-mix(in srgb, var(--desktop) 88%, #406b59 12%);
+}
+.sound-preview {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+.sound-preview label {
+  flex: 1;
+  margin: 0;
+}
+.sound-preview button {
+  margin-bottom: 2px;
+}
+.social-os .lobby-seats {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .title-menu {
+    left: 50%;
+    transform: translate(-50%, -43%);
+  }
+  .sound-preview {
+    flex-wrap: wrap;
+  }
+}
+
+.world-topbar,
+.world-topbar > span {
+  color: var(--muted);
+}
+.world-topbar > button {
+  color: var(--text);
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.account-menu button:hover {
+  color: var(--text);
+}
+
+.title-menu nav > button {
+  color: var(--text);
 }

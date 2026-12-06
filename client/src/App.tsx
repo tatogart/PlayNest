@@ -12,10 +12,8 @@ import { L, useLocale, t } from "./locale";
 import { PixelIcon, type IconKind } from "./PixelIcon";
 import SoundBridge from "./Events";
 import { playSound } from "./sound";
-import { WORLD_NAMES } from "../../shared/src/world";
 import type { GameKind, Social } from "../../shared/src/types";
 const Terminal = lazy(() => import("./Terminal"));
-const World = lazy(() => import("./World"));
 const OSWindow = lazy(() => import("./OSWindow"));
 const Features = () => import("./Features");
 const Profile = lazy(() => Features().then((m) => ({ default: m.Profile })));
@@ -214,7 +212,8 @@ export default function App() {
   }, [connected, loaded, user?.id]);
   useEffect(() => {
     if (room?.code && room.code !== previousRoom.current) {
-      setOS(false);
+      setOS(true);
+      open("room");
       close("rooms");
       close("welcome");
     }
@@ -236,16 +235,6 @@ export default function App() {
     }
   }, [room?.game?.kind, room?.game?.phase, room?.game?.participating]);
   useEffect(() => {
-    const computer = (e: Event) => {
-      const app = (e as CustomEvent).detail;
-      openApp(
-        app === "terminal"
-          ? "terminal"
-          : app === "help"
-            ? "help"
-            : "activities",
-      );
-    };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) {
         setOS((v) => !v);
@@ -253,10 +242,8 @@ export default function App() {
         setContext(null);
       }
     };
-    window.addEventListener("playnest:computer", computer);
     window.addEventListener("keydown", key);
     return () => {
-      window.removeEventListener("playnest:computer", computer);
       window.removeEventListener("keydown", key);
     };
   }, []);
@@ -410,8 +397,8 @@ export default function App() {
             <h3>Retro Social</h3>
             <p>
               {L(
-                "Виртуальные пространства, компьютеры с PlayNest OS, приватные комнаты и совместные задания.",
-                "Virtual spaces, computers running PlayNest OS, private rooms and shared tasks.",
+                "Приватные комнаты, ретро-приложения и совместные задания.",
+                "Private rooms, retro applications and shared tasks.",
               )}
             </p>
             <p>
@@ -465,18 +452,7 @@ export default function App() {
       data-language={language}
     >
       <SoundBridge />
-      <div className="social-world">
-        <Suspense
-          fallback={
-            <div className="scene-loading">
-              PlayNest <span>▰ ▰ ▰</span>
-            </div>
-          }
-        >
-          <World menu={!room} active={!os && !room?.game?.participating} />
-        </Suspense>
-      </div>
-      <div className="scene-vignette" />
+      <div className="desktop-wallpaper" aria-hidden="true" />
       {!room && !os && (
         <main className="title-menu">
           <div className="social-logo">
@@ -486,13 +462,10 @@ export default function App() {
           <nav aria-label="Main menu">
             <button
               className="menu-play"
-              aria-label="Play"
-              onClick={() => (user ? create() : openApp("rooms"))}
+              aria-label="Create Room"
+              onClick={create}
             >
-              {L("Играть", "Play")} <span>↵</span>
-            </button>
-            <button aria-label="Create Room" onClick={create}>
-              {L("Создать комнату", "Create Room")}
+              {L("Создать комнату", "Create Room")} <span>↵</span>
             </button>
             <button aria-label="Join Room" onClick={join}>
               {L("Войти в комнату", "Join Room")}
@@ -540,9 +513,9 @@ export default function App() {
               }}
             >
               <PixelIcon kind="logo" size={19} />
-              PlayNest OS
+              {L("Приложения", "Applications")}
             </button>
-            <span>{room ? WORLD_NAMES[room.map] : "Retro Office"}</span>
+            <span>{room ? room.name : ""}</span>
             <button
               className="language-switch"
               onClick={() => {
@@ -562,30 +535,25 @@ export default function App() {
           </header>
           {room && (
             <>
-              <div className="world-room-tools">
-                <button onClick={() => openApp("room")}>Play.exe</button>
-                <button onClick={() => openApp("chat")}>Chat.exe</button>
-                <button
-                  onClick={() =>
-                    safe(
-                      navigator.clipboard
-                        .writeText(location.origin + "/room/" + room.code)
-                        .then(() =>
-                          useStore
-                            .getState()
-                            .notify(
-                              L("Ссылка скопирована", "Invitation copied"),
-                            ),
-                        ),
-                    )
-                  }
-                >
-                  {room.code} ⧉
-                </button>
-                <button onClick={() => safe(action("room:leave"))}>
-                  {L("Выйти из комнаты", "Leave Room")}
-                </button>
-              </div>
+              <main className="room-home title-menu">
+                <div className="social-logo">
+                  <PixelIcon kind="logo" size={36} />
+                  <h1>PlayNest</h1>
+                </div>
+                <h2>{room.name}</h2>
+                <p>
+                  {room.players.length}/{room.capacity} · {room.code}
+                </p>
+                <nav>
+                  <button className="menu-play" onClick={() => openApp("room")}>
+                    Play.exe <span>↵</span>
+                  </button>
+                  <button onClick={() => openApp("chat")}>Chat.exe</button>
+                  <button onClick={() => safe(action("room:leave"))}>
+                    {L("Выйти из комнаты", "Leave Room")}
+                  </button>
+                </nav>
+              </main>
               {room.event && (
                 <div className="shared-event" role="status">
                   <b>{eventName}</b>
@@ -633,7 +601,7 @@ export default function App() {
           <header className="desktop-top">
             <span>
               <PixelIcon kind="logo" size={18} />
-              PlayNest OS
+              PlayNest
             </span>
             <button
               className="back-world"
@@ -642,7 +610,7 @@ export default function App() {
                 setMenu(false);
               }}
             >
-              {L("Вернуться в мир", "Back to world")} ×
+              {L("Главное меню", "Main menu")} ×
             </button>
           </header>
           <main className="os-desktop">
@@ -754,7 +722,7 @@ export default function App() {
                       setMenu(false);
                     }}
                   >
-                    {L("Вернуться в мир", "Back to world")}
+                    {L("Главное меню", "Main menu")}
                   </button>
                 </div>
               </div>
@@ -784,11 +752,19 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => {
+                    openApp("terminal");
+                    playSound("secret");
+                  }}
+                >
+                  Terminal.exe
+                </button>
+                <button
+                  onClick={() => {
                     setOS(false);
                     setContext(null);
                   }}
                 >
-                  {L("Вернуться в мир", "Back to world")}
+                  {L("Главное меню", "Main menu")}
                 </button>
               </div>
             </>

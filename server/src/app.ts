@@ -74,7 +74,8 @@ const settingsSchema = z
     crt: z.boolean(),
     volume: z.number().min(0).max(1),
     muted: z.boolean(),
-    wallpaper: z.enum(["confetti", "grid", "mint"]),
+    typingSounds: z.boolean(),
+    wallpaper: z.enum(["plain", "dusk", "confetti", "grid", "mint"]),
     accent: z.enum(["purple", "blue", "mint"]),
     profileVisibility: z.enum(["friends", "private"]),
   })
@@ -224,6 +225,7 @@ export async function buildApp(options: Options = {}) {
   }
   app.get("/api/health", async () => ({
     ok: true,
+    release: process.env.PLAYNEST_RELEASE ?? "development",
     rooms: rooms.size,
     players: membership.size,
     uptime: Math.round(process.uptime()),

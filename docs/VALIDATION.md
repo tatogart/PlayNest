@@ -1,3 +1,9 @@
+# Current follow-up validation
+
+The owner removed 3D waiting rooms. The loaded interface now has a static wallpaper and direct 2D lobby. Current checks: 19 server/updater tests, four browser scenarios (two-client Draw/Quiz/Meeting/chat, account/theme/wallpaper sync, mobile avatar flow, audio mute/keyboard preferences), strict types and client/server build. The 924 KB 3D chunk is absent. A packaged release layout was independently installed with production-only dependencies in a temporary directory, started and checked for expected version and client content. Updater tests cover checksum/path/link rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. No VPS or release publication was performed. systemd template verification in Cloud was blocked by the read-only `/run/systemd` path; validate the units on the owner's Ubuntu host before installation.
+
+The measurements below are historical Alpha/Retro Party results, not current-host capacity certification.
+
 # Validation
 
 Current Retro Social checks (6 December 2026): 14 server/integration tests and 4 browser scenarios pass. See [RETRO_SOCIAL.md](RETRO_SOCIAL.md). Earlier sections below record the Alpha/Retro Party baseline.

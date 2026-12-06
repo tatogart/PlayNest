@@ -22,7 +22,8 @@ export type UserSettings = {
   crt: boolean;
   volume: number;
   muted: boolean;
-  wallpaper: "confetti" | "grid" | "mint";
+  typingSounds: boolean;
+  wallpaper: "plain" | "dusk" | "confetti" | "grid" | "mint";
   accent: "purple" | "blue" | "mint";
   profileVisibility: "friends" | "private";
 };
@@ -34,7 +35,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   crt: false,
   volume: 0.35,
   muted: false,
-  wallpaper: "grid",
+  typingSounds: false,
+  wallpaper: "plain",
   accent: "purple",
   profileVisibility: "friends",
 };

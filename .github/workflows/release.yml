@@ -1,0 +1,64 @@
+name: Build approved PlayNest release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable version tag (vX.Y.Z), manually approved for distribution
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: playnest-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Validate version
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Package verified build
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          node --input-type=module -e 'import {writeFileSync} from "node:fs"; writeFileSync("release.json", JSON.stringify({tag:process.env.RELEASE_TAG,commit:process.env.GITHUB_SHA}));'
+          mkdir -p release-artifacts
+          tar -czf release-artifacts/playnest.tar.gz release.json package.json package-lock.json client/package.json client/dist server/package.json server/dist shared/package.json games/package.json
+          cd release-artifacts
+          sha256sum playnest.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-release
+          path: release-artifacts/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved-release
+          path: release-artifacts
+      - name: Publish stable release (does not deploy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: gh release create "$RELEASE_TAG" release-artifacts/playnest.tar.gz release-artifacts/SHA256SUMS --target "$RELEASE_SHA" --title "PlayNest $RELEASE_TAG" --notes "Verified build. Contains no database or secrets."
