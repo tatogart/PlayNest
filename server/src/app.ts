@@ -939,7 +939,7 @@ export async function buildApp(options: Options = {}) {
     });
     on("world:interact", 3, (data) => {
       const { u, r, p } = current(s);
-      if (r.game?.phase === "playing")
+      if (r.game?.phase === "playing" && r.game.order.includes(u.id))
         throw Error("Leave the activity before using objects");
       const target = z
         .enum(["computer", "sofa", "lights", "secret"])

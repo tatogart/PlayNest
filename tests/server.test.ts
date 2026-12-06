@@ -804,6 +804,12 @@ test("a participant can leave an activity without leaving the room or submitting
     await emit(b.socket, "move", { x: 1, z: 0, jump: false });
     await delay(200);
     assert.ok(player.x > before);
+    player.x = -5;
+    player.z = 4;
+    assert.equal(
+      (await emit(b.socket, "world:interact", { target: "computer" })).ok,
+      true,
+    );
   } finally {
     await f.close();
   }

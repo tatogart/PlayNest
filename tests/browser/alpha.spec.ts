@@ -277,15 +277,20 @@ test("all five spaces render; nearby secret opens a working game terminal", asyn
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await guest(page, "Explorer" + Date.now().toString(36));
+  const self = page.locator('.nametag[data-self="true"]');
+  await expect(self).toBeVisible();
   await page
     .locator(".social-world canvas")
     .click({ position: { x: 650, y: 530 } });
-  await page.waitForTimeout(200);
   await page.keyboard.down("KeyA");
-  await page.waitForTimeout(750);
+  await expect
+    .poll(async () => Number(await self.getAttribute("data-world-x")))
+    .toBeLessThan(-6.5);
   await page.keyboard.up("KeyA");
   await page.keyboard.down("KeyW");
-  await page.waitForTimeout(3000);
+  await expect
+    .poll(async () => Number(await self.getAttribute("data-world-z")))
+    .toBeLessThan(-4.5);
   await page.keyboard.up("KeyW");
   await expect(
     page.getByRole("button", { name: "Interact", exact: true }),

@@ -505,6 +505,9 @@ export default function World({
               if (element) labels.current.set(p.id, element);
               else labels.current.delete(p.id);
             }}
+            data-world-x={p.x}
+            data-world-z={p.z}
+            data-self={p.id === user?.id ? "true" : "false"}
             className={"nametag " + (p.id === user?.id ? "self" : "")}
           >
             {p.emote === "wave" ? "👋 " : p.emote === "happy" ? "✨ " : ""}
