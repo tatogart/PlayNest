@@ -1,3 +1,6 @@
+import { useStore } from "./store";
+import { GAME_APPS } from "./apps";
+import { L, t } from "./locale";
 import { useRef, useState, type ReactNode } from "react";
 import {
   useDesktop,
@@ -16,6 +19,12 @@ export default function OSWindow({
   onClose?: () => void;
 }) {
   const { active, focus, minimize, close, move } = useDesktop();
+  const kind = useStore((s) => s.room?.game?.kind);
+  const connected = useStore((s) => s.connected);
+  const title =
+    w.id === "room" && kind
+      ? (GAME_APPS.find((a) => a.id === kind)?.name ?? WINDOW_TITLES[w.id])
+      : WINDOW_TITLES[w.id];
   const drag = useRef<{
     pointer: number;
     startX: number;
@@ -32,7 +41,7 @@ export default function OSWindow({
     <section
       ref={ref}
       role="region"
-      aria-label={WINDOW_TITLES[w.id]}
+      aria-label={title}
       data-window={w.id}
       className={
         "os-window " +
@@ -122,16 +131,16 @@ export default function OSWindow({
           }
           size={18}
         />
-        <span>{WINDOW_TITLES[w.id]}</span>
+        <span>{title}</span>
         <div className="window-actions">
           <button
-            aria-label={"Свернуть " + WINDOW_TITLES[w.id]}
+            aria-label={t("Свернуть ") + title}
             onClick={() => minimize(w.id)}
           >
             _
           </button>
           <button
-            aria-label={"Закрыть " + WINDOW_TITLES[w.id]}
+            aria-label={t("Закрыть ") + title}
             onClick={() => {
               if (onClose) onClose();
               else close(w.id);
@@ -141,19 +150,13 @@ export default function OSWindow({
           </button>
         </div>
       </header>
-      <div className="window-menubar">
-        <span>PlayNest OS</span>
-        <span>{w.id === "room" ? "party.exe" : "Your Place to Play."}</span>
-        <b>✦</b>
-      </div>
       <div className="window-content">{children}</div>
       <footer className="window-status">
         <span>
-          {w.id === "room"
-            ? "С друзьями любое место — своё."
-            : "Работает на хорошей компании"}
+          {connected
+            ? L("Подключено", "Connected")
+            : L("Не подключено", "Offline")}
         </span>
-        <span>PN • 01</span>
         <i>▧</i>
       </footer>
     </section>

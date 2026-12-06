@@ -10,7 +10,14 @@ export type WindowId =
   | "news"
   | "rooms"
   | "profile"
-  | "notifications";
+  | "notifications"
+  | "chat"
+  | "achievements"
+  | "inventory"
+  | "help"
+  | "login"
+  | "register"
+  | "terminal";
 export type DesktopWindow = {
   id: WindowId;
   x: number;
@@ -25,19 +32,29 @@ export type Preferences = {
   accent: "purple" | "blue" | "mint";
   volume: number;
   muted: boolean;
-  theme: "light" | "dark";
+  theme: "light" | "dark" | "classic" | "system";
+  language: "ru" | "en";
+  quality: "low" | "medium" | "high";
+  crt: boolean;
 };
 export const WINDOW_TITLES: Record<WindowId, string> = {
-  welcome: "Добро пожаловать.exe",
-  room: "Комната друзей",
-  friends: "Друзья онлайн",
-  activities: "Папка «Мини-игры»",
-  character: "Мой персонаж",
-  settings: "Панель управления",
-  news: "PlayNest — что нового?",
-  rooms: "Сетевое окружение",
-  profile: "Мой профиль",
-  notifications: "Центр уведомлений",
+  welcome: "Play.exe",
+  room: "Play.exe",
+  rooms: "Rooms.exe",
+  friends: "Friends.exe",
+  chat: "Chat.exe",
+  activities: "Games.exe",
+  character: "Avatar.exe",
+  profile: "Profile.exe",
+  settings: "Settings.exe",
+  news: "News.exe",
+  achievements: "Achievements.exe",
+  inventory: "Inventory.exe",
+  help: "Help.exe",
+  login: "Login.exe",
+  register: "Register.exe",
+  terminal: "Terminal.exe",
+  notifications: "Notifications.exe",
 };
 export function constrainWindow(
   w: DesktopWindow,
@@ -91,14 +108,17 @@ type Desktop = {
 export const useDesktop = create<Desktop>()(
   persist(
     (set, get) => ({
-      windows: [initial("welcome")],
-      active: "welcome",
+      windows: [],
+      active: null,
       preferences: {
-        wallpaper: "confetti",
+        wallpaper: "grid",
         accent: "purple",
         volume: 0.35,
         muted: false,
-        theme: "light",
+        theme: "dark",
+        language: "ru",
+        quality: "medium",
+        crt: false,
       },
       open: (id) =>
         set((s) => {
@@ -169,7 +189,7 @@ export const useDesktop = create<Desktop>()(
         set((s) => ({ preferences: { ...s.preferences, ...preferences } })),
     }),
     {
-      name: "playnest-os-v1",
+      name: "playnest-social-os-v1",
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
@@ -192,7 +212,7 @@ export const useDesktop = create<Desktop>()(
                       Number.isFinite,
                     ),
                 )
-                .slice(0, 10)
+                .slice(0, 24)
                 .map((w) =>
                   window.innerWidth <= 760
                     ? w
