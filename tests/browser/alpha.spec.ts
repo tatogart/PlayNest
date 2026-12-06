@@ -113,6 +113,7 @@ test("private multiplayer without 3D waiting rooms: Draw, Quiz, Meeting and chat
     await page.getByRole("button", { name: "Вернуться в лобби" }).click();
   }
   await expect(page.locator(".room-heading")).toBeInViewport();
+  await expect(page.locator(".room-chat .chat-form")).toBeInViewport();
   await page.screenshot({
     path: "test-results/social-lobby.png",
     fullPage: true,

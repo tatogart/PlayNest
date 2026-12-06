@@ -1404,3 +1404,10 @@ html[lang="ru"] .social-os .quiz-panel:before {
 .title-menu nav > button {
   color: var(--text);
 }
+@media (min-width: 1001px) {
+  .social-os .window-room .room-chat {
+    min-height: 0;
+    height: clamp(280px, calc(100dvh - 260px), 520px);
+    max-height: none;
+  }
+}
