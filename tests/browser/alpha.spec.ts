@@ -307,10 +307,14 @@ test("all five spaces render; nearby secret opens a working game terminal", asyn
     ["chill", "Chill Room"],
     ["studio", "Game Studio"],
   ]) {
+    // Room creation/leave are capped at two actions per second. A fast CI
+    // renderer can tour the maps faster than a player and hit that limit.
+    await page.waitForTimeout(1100);
     await page
       .locator(".world-room-tools")
       .getByRole("button", { name: "Выйти из комнаты" })
       .click();
+    await expect(page.locator(".title-menu")).toBeVisible();
     await page
       .getByRole("button", { name: "Create Room", exact: true })
       .click();
