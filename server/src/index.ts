@@ -1,4 +1,10 @@
+import { readFileSync, existsSync } from "node:fs";
 import { buildApp } from "./app.js";
+if (existsSync("release.json")) {
+  const release = JSON.parse(readFileSync("release.json", "utf8"));
+  if (typeof release.tag === "string")
+    process.env.PLAYNEST_RELEASE = release.tag;
+}
 const { app } = await buildApp();
 await app.listen({
   port: Number(process.env.PORT ?? 3001),

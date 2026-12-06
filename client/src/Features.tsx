@@ -1,6 +1,6 @@
+import { GAME_APPS } from "./apps";
+import { L, t, useLocale } from "./locale";
 import {
-  lazy,
-  Suspense,
   useEffect,
   useRef,
   useState,
@@ -46,15 +46,6 @@ import { Lobby } from "./Lobby";
 import { useDesktop } from "./desktop";
 import type { RoomListing, Social, User } from "../../shared/src/types";
 import { COLORS } from "../../shared/src/types";
-const World = lazy(() => import("./World"));
-const sections = [
-  ["home", "Главная", Home],
-  ["play", "Играть", Gamepad2],
-  ["friends", "Друзья", Users],
-  ["rooms", "Комнаты", DoorOpen],
-  ["activities", "Активности", Zap],
-  ["character", "Персонаж", UserRound],
-] as const;
 export function AvatarBadge({
   user,
   size = 36,
@@ -128,330 +119,16 @@ export function Modal({
       >
         <div className="modal-title">
           <h2>{title}</h2>
-          <button className="icon-btn" aria-label="Закрыть" onClick={close}>
+          <button
+            className="icon-btn"
+            aria-label={t("Закрыть")}
+            onClick={close}
+          >
             ×
           </button>
         </div>
         {children}
       </div>
-    </div>
-  );
-}
-export function Auth({
-  close,
-  onDone,
-}: {
-  close: () => void;
-  onDone: () => void;
-}) {
-  const [mode, setMode] = useState<"guest" | "login" | "register">("guest");
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <Modal title="Твоё место уже ждёт" close={close}>
-      <p className="muted">Только никнейм. Никаких настоящих имён.</p>
-      <div className="tabs">
-        {[
-          ["guest", "Гость"],
-          ["login", "Вход"],
-          ["register", "Регистрация"],
-        ].map(([m, t]) => (
-          <button
-            key={m}
-            className={mode === m ? "active" : ""}
-            onClick={() => {
-              setMode(m as typeof mode);
-              setError("");
-            }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError("");
-          try {
-            const { user } = await api("/auth/" + mode, "POST", {
-              name,
-              ...(mode !== "guest" ? { password } : {}),
-            });
-            useStore.getState().setUser(user);
-            useStore.getState().connect();
-            onDone();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          Никнейм
-          <input
-            autoComplete="username"
-            required
-            minLength={3}
-            maxLength={20}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Например, MoonRaccoon"
-          />
-        </label>
-        {mode !== "guest" && (
-          <label>
-            Пароль
-            <input
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-              type="password"
-              required
-              minLength={mode === "register" ? 10 : 1}
-              maxLength={128}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="От 10 символов"
-            />
-          </label>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <button disabled={busy} className="primary full" type="submit">
-          {busy
-            ? "Подключаемся…"
-            : mode === "guest"
-              ? "Войти гостем"
-              : mode === "login"
-                ? "Войти"
-                : "Создать аккаунт"}
-          <ArrowRight size={17} />
-        </button>
-      </form>
-      {mode === "guest" && (
-        <p className="fine">
-          Гостевой прогресс доступен в этом браузере, пока сохранена сессия. Для
-          входа с других устройств создайте аккаунт.
-        </p>
-      )}
-    </Modal>
-  );
-}
-export function CreateRoom({ close }: { close: () => void }) {
-  const [name, setName] = useState("Уютный вечер");
-  const [capacity, setCapacity] = useState(8);
-  const [priv, setPriv] = useState(true);
-  const [map, setMap] = useState("house");
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal title="Соберём друзей?" close={close}>
-      <p className="muted">Создай маленький мир для вашей большой компании.</p>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          try {
-            await action("room:create", { name, capacity, private: priv, map });
-            close();
-          } catch (e) {
-            useStore.getState().notify((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          Название комнаты
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            minLength={3}
-            maxLength={40}
-            required
-          />
-        </label>
-        <div className="form-row">
-          <label>
-            Мест
-            <select
-              value={capacity}
-              onChange={(e) => setCapacity(+e.target.value)}
-            >
-              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Карта
-            <select value={map} onChange={(e) => setMap(e.target.value)}>
-              <option value="house">PlayNest House</option>
-              <option value="garden">Garden House</option>
-            </select>
-          </label>
-        </div>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={priv}
-            onChange={(e) => setPriv(e.target.checked)}
-          />
-          Приватная — только по ссылке или коду
-        </label>
-        <button className="primary full" disabled={busy}>
-          {busy ? "Создаём…" : "Создать комнату"}
-          <Plus size={17} />
-        </button>
-      </form>
-    </Modal>
-  );
-}
-export function JoinRoom({
-  close,
-  initial = "",
-}: {
-  close: () => void;
-  initial?: string;
-}) {
-  const [code, setCode] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Modal title="Присоединиться к друзьям" close={close}>
-      <p className="muted">Введите шестизначный код комнаты.</p>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          try {
-            await action("room:join", { code });
-            close();
-          } catch (e) {
-            useStore.getState().notify((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          Код комнаты
-          <input
-            className="code-input"
-            aria-label="Код комнаты"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="ABC234"
-            minLength={6}
-            maxLength={6}
-            required
-          />
-        </label>
-        <button className="primary full" disabled={busy}>
-          Войти в комнату
-          <ArrowRight size={17} />
-        </button>
-      </form>
-    </Modal>
-  );
-}
-function ActivityArt({ kind }: { kind: "draw" | "quiz" | "board" }) {
-  return (
-    <div className={"activity-art " + kind}>
-      {kind === "draw" ? (
-        <>
-          <div className="paper">
-            <span>✦</span>
-            <i />
-            <b>〰</b>
-          </div>
-          <div className="pencil" />
-          <span className="art-dot one" />
-          <span className="art-dot two" />
-        </>
-      ) : kind === "quiz" ? (
-        <>
-          <div className="quiz-tile back">!</div>
-          <div className="quiz-tile">?</div>
-          <span className="quiz-spark">✦</span>
-        </>
-      ) : (
-        <>
-          <div className="board-grid">
-            {["×", "", "○", "", "×", "", "○", "", "×"].map((v, i) => (
-              <span key={i}>{v}</span>
-            ))}
-          </div>
-          <span className="board-piece">○</span>
-        </>
-      )}
-    </div>
-  );
-}
-const activities = [
-  {
-    kind: "draw",
-    title: "PlayDraw",
-    desc: "Рисуй, угадывай, удивляй.",
-    tag: "Творчество",
-    players: "2–8 игроков",
-    color: "purple",
-  },
-  {
-    kind: "quiz",
-    title: "PlayQuiz",
-    desc: "Любопытство объединяет.",
-    tag: "Викторина",
-    players: "2–8 игроков",
-    color: "mint",
-  },
-  {
-    kind: "board",
-    title: "PlayBoard",
-    desc: "Знакомые игры, новые истории.",
-    tag: "Настольные",
-    players: "Скоро",
-    color: "peach",
-  },
-] as const;
-export function Activities({
-  play,
-}: {
-  play: (kind: "draw" | "quiz") => void;
-}) {
-  return (
-    <div className="activity-grid">
-      {activities.map((a) => (
-        <article key={a.kind} className="activity-card">
-          <ActivityArt kind={a.kind} />
-          <div className="activity-info">
-            <span className={"mini-tag " + a.color}>{a.tag}</span>
-            <h3>{a.title}</h3>
-            <p>{a.desc}</p>
-            <div className="activity-bottom">
-              <span>
-                <Users size={13} />
-                {a.players}
-              </span>
-              {a.kind === "board" ? (
-                <span className="soon">В разработке</span>
-              ) : (
-                <button
-                  aria-label={"Играть в " + a.title}
-                  onClick={() => play(a.kind as "draw" | "quiz")}
-                >
-                  <ArrowRight size={19} />
-                </button>
-              )}
-            </div>
-          </div>
-        </article>
-      ))}
     </div>
   );
 }
@@ -485,13 +162,13 @@ export function SocialPanel({
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">ВАША КОМПАНИЯ</span>
-          <h1>Друзья</h1>
-          <p>Хорошие игры начинаются с хорошей компании.</p>
+          <span className="eyebrow">{t("ВАША КОМПАНИЯ")}</span>
+          <h1>{t("Друзья")}</h1>
+          <p>{t("Хорошие игры начинаются с хорошей компании.")}</p>
         </div>
       </div>
       <div className="panel social-panel">
-        <h3>Найти друга</h3>
+        <h3>{t("Найти друга")}</h3>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -501,37 +178,42 @@ export function SocialPanel({
                 api("/friends", "POST", { name }).then(() => {
                   setName("");
                   refresh();
-                  useStore.getState().notify("Заявка отправлена или принята");
+                  useStore
+                    .getState()
+                    .notify(t("Заявка отправлена или принята"));
                 }),
               ),
             );
           }}
         >
           <input
-            aria-label="Никнейм друга"
-            placeholder="Никнейм друга"
+            aria-label={t("Никнейм друга")}
+            placeholder={t("Никнейм друга")}
             value={name}
             onChange={(e) => setName(e.target.value)}
             minLength={3}
             maxLength={20}
             required
           />
-          <button className="primary">Добавить</button>
+          <button className="primary">{t("Добавить")}</button>
         </form>
         {data?.incoming.map((f) => (
           <div className="friend-row" key={f.id}>
-            <span>{f.name} хочет подружиться</span>
+            <span>
+              {f.name}
+              {t(" хочет подружиться")}
+            </span>
             <button
               className="secondary"
               onClick={() =>
                 safe(api("/friends", "POST", { name: f.name }).then(refresh))
               }
             >
-              Принять
+              {t(" Принять ")}
             </button>
             <button
               className="icon-btn"
-              aria-label="Отклонить"
+              aria-label={t("Отклонить")}
               onClick={() =>
                 safe(api("/friends/" + f.id, "DELETE").then(refresh))
               }
@@ -542,14 +224,18 @@ export function SocialPanel({
         ))}
         {data?.outgoing.map((f) => (
           <div className="friend-row" key={f.id}>
-            <span>Заявка для {f.name} отправлена</span>
+            <span>
+              {t("Заявка для ")}
+              {f.name}
+              {t(" отправлена")}
+            </span>
             <button
               className="text-btn"
               onClick={() =>
                 safe(api("/friends/" + f.id, "DELETE").then(refresh))
               }
             >
-              Отменить
+              {t(" Отменить ")}
             </button>
           </div>
         ))}
@@ -559,11 +245,11 @@ export function SocialPanel({
               <AvatarBadge user={f} />
               <div>
                 <b>{f.name}</b>
-                <small>{f.online ? "В сети" : "Не в сети"}</small>
+                <small>{f.online ? t("В сети") : t("Не в сети")}</small>
               </div>
               <button className="secondary" onClick={() => setDm(f)}>
                 <MessageCircle size={16} />
-                Написать
+                {t(" Написать ")}
               </button>
               <button
                 className="text-btn"
@@ -571,43 +257,46 @@ export function SocialPanel({
                   safe(api("/friends/" + f.id, "DELETE").then(refresh))
                 }
               >
-                Удалить
+                {t(" Удалить ")}
               </button>
             </div>
           ))
         ) : (
           <div className="empty">
             <Users size={34} />
-            <h3>Всё начинается с «привет»</h3>
-            <p>Добавьте друга по никнейму и пригласите его в комнату.</p>
+            <h3>{t("Всё начинается с «привет»")}</h3>
+            <p>{t("Добавьте друга по никнейму и пригласите его в комнату.")}</p>
           </div>
         )}
         {data?.blocked.map((f) => (
           <div className="friend-row" key={f.id}>
-            <span>{f.name} заблокирован</span>
+            <span>
+              {f.name}
+              {t(" заблокирован")}
+            </span>
             <button
               className="text-btn"
               onClick={() =>
                 safe(api("/blocks/" + f.id, "DELETE").then(refresh))
               }
             >
-              Разблокировать
+              {t(" Разблокировать ")}
             </button>
           </div>
         ))}
       </div>
       {dm && (
-        <Modal title={"Сообщения · " + dm.name} close={() => setDm(null)}>
+        <Modal title={t("Сообщения · ") + dm.name} close={() => setDm(null)}>
           <div className="dm-messages">
             {messages.length ? (
               messages.map((m) => (
                 <p key={m.id} className={m.sender === user?.id ? "mine" : ""}>
-                  <b>{m.sender === user?.id ? "Вы" : dm.name}</b>
+                  <b>{m.sender === user?.id ? t("Вы") : dm.name}</b>
                   {m.text}
                 </p>
               ))
             ) : (
-              <p className="muted">Напишите первое сообщение.</p>
+              <p className="muted">{t("Напишите первое сообщение.")}</p>
             )}
           </div>
           <form
@@ -625,13 +314,13 @@ export function SocialPanel({
             }}
           >
             <input
-              aria-label="Личное сообщение"
+              aria-label={t("Личное сообщение")}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               required
               maxLength={400}
             />
-            <button className="primary" aria-label="Отправить сообщение">
+            <button className="primary" aria-label={t("Отправить сообщение")}>
               <Send size={17} />
             </button>
           </form>
@@ -656,20 +345,20 @@ export function Profile({
     safe(
       api("/me", "PATCH", body).then(({ user }) => {
         useStore.getState().setUser(user);
-        useStore.getState().notify("Сохранено");
+        useStore.getState().notify(t("Сохранено"));
       }),
     );
   return (
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">ПРОСТО БУДЬ СОБОЙ</span>
+          <span className="eyebrow">{t("ПРОСТО БУДЬ СОБОЙ")}</span>
           <h1>
             {tab === "character"
-              ? "Твой персонаж"
+              ? t("Твой персонаж")
               : tab === "settings"
-                ? "Настройки"
-                : "Твой профиль"}
+                ? t("Настройки")
+                : t("Твой профиль")}
           </h1>
         </div>
       </div>
@@ -692,28 +381,30 @@ export function Profile({
           </div>
           <h2>{user.name}</h2>
           <span className="chip">
-            {user.guest ? "Гостевой аккаунт" : "Житель PlayNest"}
+            {user.guest ? t("Гостевой аккаунт") : t("Житель PlayNest")}
           </span>
           <div className="stats">
             <span>
-              <b>{user.games}</b>игр
+              <b>{user.games}</b>
+              {t("игр ")}
             </span>
             <span>
-              <b>{user.wins}</b>побед
+              <b>{user.wins}</b>
+              {t("побед ")}
             </span>
           </div>
-          {user.wins > 0 && <p>🏆 Первая победа</p>}
+          {user.wins > 0 && <p>{t("🏆 Первая победа")}</p>}
         </div>
         <div className="panel">
           {tab === "character" ? (
             <>
-              <h3>Создай своё настроение</h3>
-              <label>Любимый цвет</label>
+              <h3>{t("Создай своё настроение")}</h3>
+              <label>{t("Любимый цвет")}</label>
               <div className="color-options">
                 {COLORS.map((c) => (
                   <button
                     key={c}
-                    aria-label={"Цвет " + c}
+                    aria-label={t("Цвет ") + c}
                     style={{ background: c }}
                     className={user.avatar.color === c ? "selected" : ""}
                     onClick={() =>
@@ -725,16 +416,16 @@ export function Profile({
                 ))}
               </div>
               <label>
-                Причёска
+                {t(" Причёска ")}
                 <select
                   value={user.avatar.hair}
                   onChange={(e) =>
                     save({ avatar: { ...user.avatar, hair: e.target.value } })
                   }
                 >
-                  <option value="tuft">Непослушный чуб</option>
-                  <option value="short">Короткая</option>
-                  <option value="none">Без волос</option>
+                  <option value="tuft">{t("Непослушный чуб")}</option>
+                  <option value="short">{t("Короткая")}</option>
+                  <option value="none">{t("Без волос")}</option>
                 </select>
               </label>
               <label className="checkbox">
@@ -745,31 +436,12 @@ export function Profile({
                     save({ avatar: { ...user.avatar, hat: e.target.checked } })
                   }
                 />
-                Добавить шляпу
+                {t(" Добавить шляпу ")}
               </label>
             </>
           ) : tab === "settings" ? (
             <>
-              <h3>Уютно по-твоему</h3>
-              <label>
-                Тема
-                <select
-                  value={useDesktop.getState().preferences.theme}
-                  onChange={(e) => {
-                    useDesktop
-                      .getState()
-                      .setPreferences({
-                        theme: e.target.value as "light" | "dark",
-                      });
-                    save({
-                      settings: { ...user.settings, theme: e.target.value },
-                    });
-                  }}
-                >
-                  <option value="dark">Тёмный вечер</option>
-                  <option value="light">Светлое утро</option>
-                </select>
-              </label>
+              <h3>{t("Уютно по-твоему")}</h3>
               <label className="checkbox">
                 <input
                   type="checkbox"
@@ -783,15 +455,17 @@ export function Profile({
                     })
                   }
                 />
-                Меньше анимаций
+                {t(" Меньше анимаций ")}
               </label>
-              <h3>Активные сессии</h3>
+              <h3>{t("Активные сессии")}</h3>
               {sessions.map((s) => (
                 <div className="session" key={s.id}>
                   <div>
-                    {s.current ? "Это устройство" : "Другое устройство"}
+                    {s.current ? t("Это устройство") : t("Другое устройство")}
                     <small>
-                      {new Date(s.created).toLocaleDateString("ru")}
+                      {new Date(s.created).toLocaleDateString(
+                        useLocale.getState().language,
+                      )}
                     </small>
                   </div>
                   <button
@@ -811,32 +485,36 @@ export function Profile({
                       )
                     }
                   >
-                    Завершить
+                    {t(" Завершить ")}
                   </button>
                 </div>
               ))}
             </>
           ) : (
             <>
-              <h3>Твои игровые истории</h3>
+              <h3>{t("Твои игровые истории")}</h3>
               {historyRows.length ? (
                 historyRows.map((r, i) => (
                   <div className="session" key={i}>
                     <span>
-                      {r.kind === "draw" ? "🎨 PlayDraw" : "💡 PlayQuiz"}
+                      {GAME_APPS.find((g) => g.id === r.kind)?.name ?? r.kind}
                       <small>
-                        {new Date(r.created).toLocaleDateString("ru")}
+                        {new Date(r.created).toLocaleDateString(
+                          useLocale.getState().language,
+                        )}
                       </small>
                     </span>
                     <b>
-                      {r.score} очков {r.won ? "🏆" : ""}
+                      {r.score}
+                      {t(" очков ")}
+                      {r.won ? "🏆" : ""}
                     </b>
                   </div>
                 ))
               ) : (
                 <div className="empty">
                   <Trophy size={34} />
-                  <p>Первая игровая история ещё впереди.</p>
+                  <p>{t("Первая игровая история ещё впереди.")}</p>
                 </div>
               )}
             </>
@@ -858,13 +536,14 @@ export function Room({ openJoin }: { openJoin: () => void }) {
   );
   const [reason, setReason] = useState("");
   const [custom, setCustom] = useState(false);
-  const [showHouse, setShowHouse] = useState(false);
+
   const [questions, setQuestions] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const lastTyped = useRef(0);
   const owner = room.owner === user.id;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    const chat = end.current?.parentElement;
+    if (chat) chat.scrollTop = chat.scrollHeight;
   }, [room.messages.length]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -884,7 +563,7 @@ export function Room({ openJoin }: { openJoin: () => void }) {
         <div>
           <span className="eyebrow">
             <span className="live-dot" />
-            {connected ? "ВЫ В КОМНАТЕ" : "ВОССТАНАВЛИВАЕМ СВЯЗЬ"}
+            {connected ? t("ВЫ В КОМНАТЕ") : t("ВОССТАНАВЛИВАЕМ СВЯЗЬ")}
           </span>
           <h1>{room.name}</h1>
         </div>
@@ -898,22 +577,24 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             safe(
               navigator.clipboard
                 .writeText(location.origin + "/room/" + room.code)
-                .then(() => useStore.getState().notify("Ссылка скопирована")),
+                .then(() =>
+                  useStore.getState().notify(t("Ссылка скопирована")),
+                ),
             )
           }
         >
           <Copy size={15} />
-          <span>Пригласить</span> {room.code}
+          <span>{t("Пригласить")}</span> {room.code}
         </button>
         <button
           className="icon-btn"
-          aria-label="Управление комнатой"
+          aria-label={t("Управление комнатой")}
           onClick={() => setManage(true)}
         >
           <MoreHorizontal />
         </button>
         <button className="text-btn" onClick={() => safe(action("room:leave"))}>
-          Выйти
+          {t(" Выйти ")}
         </button>
       </div>
       <div className="room-layout">
@@ -923,28 +604,14 @@ export function Room({ openJoin }: { openJoin: () => void }) {
           ) : (
             <>
               <Lobby custom={() => setCustom(true)} />
-              <details
-                className="house-details"
-                onToggle={(e) => setShowHouse(e.currentTarget.open)}
-              >
-                <summary>Заглянуть в 3D-дом · WASD / касание</summary>
-                {showHouse && (
-                  <Suspense
-                    fallback={
-                      <div className="world-loading">Загружаем дом…</div>
-                    }
-                  >
-                    <World />
-                  </Suspense>
-                )}
-              </details>
             </>
           )}
         </div>
         <aside className="room-chat panel">
           <div className="chat-header">
             <h3>
-              Ваша компания <span>{room.players.length}</span>
+              {t(" Ваша компания ")}
+              <span>{room.players.length}</span>
             </h3>
           </div>
           <div className="participants">
@@ -958,10 +625,10 @@ export function Room({ openJoin }: { openJoin: () => void }) {
                 }
                 title={
                   p.id === room.owner
-                    ? "Владелец комнаты"
+                    ? t("Владелец комнаты")
                     : p.online
-                      ? "В сети"
-                      : "Переподключается"
+                      ? t("В сети")
+                      : t("Переподключается")
                 }
               >
                 <AvatarBadge user={p} />
@@ -973,15 +640,14 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             ))}
           </div>
           <div className="chat-divider">
-            <MessageCircle size={14} /> Чат комнаты
+            <MessageCircle size={14} />
+            {t(" Чат комнаты ")}
           </div>
           <div className="chat-messages" aria-live="polite">
             {!room.messages.length && (
-              <div className="chat-welcome">
-                <span>👋</span>
-                <b>Здесь начинается общение</b>
-                <p>Скажите «привет» своей компании!</p>
-              </div>
+              <p className="empty">
+                {L("Пока нет сообщений", "No messages yet")}
+              </p>
             )}
             {room.messages.map((m) => (
               <div
@@ -993,10 +659,13 @@ export function Room({ openJoin }: { openJoin: () => void }) {
                 <div>
                   <b>{m.name}</b>
                   <time>
-                    {new Date(m.at).toLocaleTimeString("ru", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {new Date(m.at).toLocaleTimeString(
+                      useLocale.getState().language,
+                      {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )}
                   </time>
                 </div>
                 <p>{m.text}</p>
@@ -1004,7 +673,9 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             ))}
             <div ref={end} />
           </div>
-          <div className="typing">{typing ? typing + " печатает…" : " "}</div>
+          <div className="typing">
+            {typing ? typing + t(" печатает…") : " "}
+          </div>
           <form
             className="chat-form"
             onSubmit={(e) => {
@@ -1019,11 +690,11 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             }}
           >
             <input
-              aria-label="Сообщение в комнату"
+              aria-label={t("Сообщение в комнату")}
               placeholder={
                 room.game?.kind === "draw"
-                  ? "Ответ или сообщение…"
-                  : "Написать сообщение…"
+                  ? t("Ответ или сообщение…")
+                  : t("Написать сообщение…")
               }
               maxLength={400}
               value={draft}
@@ -1036,7 +707,7 @@ export function Room({ openJoin }: { openJoin: () => void }) {
               }}
             />
             <button
-              aria-label="Отправить"
+              aria-label={t("Отправить")}
               disabled={!connected || !draft.trim()}
             >
               <Send size={17} />
@@ -1052,30 +723,19 @@ export function Room({ openJoin }: { openJoin: () => void }) {
         </aside>
       </div>
       {manage && (
-        <Modal title="Ваша комната" close={() => setManage(false)}>
+        <Modal title={t("Ваша комната")} close={() => setManage(false)}>
           <p className="muted">
-            Код приглашения: <b>{room.code}</b>. Восстановление соединения — до
-            30 секунд.
+            {t(" Код приглашения: ")}
+            <b>{room.code}</b>
+            {t(". Восстановление соединения — до 30 секунд. ")}
           </p>
           {owner && (
             <>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={room.private}
-                  onChange={(e) =>
-                    safe(
-                      action("room:settings", {
-                        private: e.target.checked,
-                        capacity: room.capacity,
-                      }),
-                    )
-                  }
-                />
-                Приватная комната
-              </label>
+              <p className="muted">
+                {t("Приватная комната · доступ только по приглашению")}
+              </p>
               <label>
-                Количество мест
+                {t(" Количество мест ")}
                 <select
                   value={room.capacity}
                   onChange={(e) =>
@@ -1103,13 +763,13 @@ export function Room({ openJoin }: { openJoin: () => void }) {
                         safe(action("room:transfer", { id: p.id }))
                       }
                     >
-                      Передать права
+                      {t(" Передать права ")}
                     </button>
                     <button
                       className="text-btn danger"
                       onClick={() => safe(action("room:kick", { id: p.id }))}
                     >
-                      Исключить
+                      {t(" Исключить ")}
                     </button>
                   </div>
                 ))}
@@ -1119,7 +779,7 @@ export function Room({ openJoin }: { openJoin: () => void }) {
                   safe(action("room:close").then(() => setManage(false)))
                 }
               >
-                Закрыть комнату для всех
+                {t(" Закрыть комнату для всех ")}
               </button>
             </>
           )}
@@ -1129,7 +789,7 @@ export function Room({ openJoin }: { openJoin: () => void }) {
               safe(action("room:leave").then(() => setManage(false)))
             }
           >
-            Покинуть комнату
+            {t(" Покинуть комнату ")}
           </button>
         </Modal>
       )}
@@ -1140,12 +800,33 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             onClick={() =>
               safe(
                 api("/friends", "POST", { name: report.name }).then(() =>
-                  useStore.getState().notify("Заявка отправлена"),
+                  useStore.getState().notify(t("Заявка отправлена")),
                 ),
               )
             }
           >
-            Добавить в друзья
+            {t(" Добавить в друзья ")}
+          </button>
+          <button
+            className="secondary full"
+            onClick={() =>
+              safe(
+                api<any[]>("/mutes")
+                  .then((list) =>
+                    api("/mutes", "POST", {
+                      id: report.id,
+                      muted: !list.some((m) => m.id === report.id),
+                    }),
+                  )
+                  .then(() =>
+                    useStore
+                      .getState()
+                      .notify(t("Настройка сообщений обновлена")),
+                  ),
+              )
+            }
+          >
+            {t("Отключить / включить сообщения")}
           </button>
           <button
             className="secondary danger full"
@@ -1153,12 +834,12 @@ export function Room({ openJoin }: { openJoin: () => void }) {
               safe(
                 api("/blocks", "POST", { id: report.id }).then(() => {
                   setReport(null);
-                  useStore.getState().notify("Игрок заблокирован");
+                  useStore.getState().notify(t("Игрок заблокирован"));
                 }),
               )
             }
           >
-            Заблокировать игрока
+            {t(" Заблокировать игрока ")}
           </button>
           <form
             onSubmit={(e) => {
@@ -1166,13 +847,15 @@ export function Room({ openJoin }: { openJoin: () => void }) {
               safe(
                 api("/reports", "POST", { id: report.id, reason }).then(() => {
                   setReport(null);
-                  useStore.getState().notify("Жалоба сохранена для модерации");
+                  useStore
+                    .getState()
+                    .notify(t("Жалоба сохранена для модерации"));
                 }),
               );
             }}
           >
             <label>
-              Причина жалобы
+              {t(" Причина жалобы ")}
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -1181,15 +864,16 @@ export function Room({ openJoin }: { openJoin: () => void }) {
                 maxLength={1000}
               />
             </label>
-            <button className="primary full">Отправить жалобу</button>
+            <button className="primary full">{t("Отправить жалобу")}</button>
           </form>
         </Modal>
       )}
       {custom && (
-        <Modal title="Своя викторина" close={() => setCustom(false)}>
+        <Modal title={t("Своя викторина")} close={() => setCustom(false)}>
           <p className="muted">
-            От 3 до 20 вопросов. Формат строки: вопрос | вариант 1 | вариант 2 |
-            вариант 3 | вариант 4 | номер правильного ответа (1–4).
+            {t(
+              " От 3 до 20 вопросов. Формат строки: вопрос | вариант 1 | вариант 2 | вариант 3 | вариант 4 | номер правильного ответа (1–4). ",
+            )}
           </p>
           <form
             onSubmit={(e) => {
@@ -1215,14 +899,14 @@ export function Room({ openJoin }: { openJoin: () => void }) {
             }}
           >
             <textarea
-              aria-label="Вопросы викторины"
+              aria-label={t("Вопросы викторины")}
               rows={9}
               value={questions}
               onChange={(e) => setQuestions(e.target.value)}
               required
-              placeholder="Сколько будет 2 + 2? | 3 | 4 | 5 | 6 | 2"
+              placeholder={t("Сколько будет 2 + 2? | 3 | 4 | 5 | 6 | 2")}
             />
-            <button className="primary full">Запустить</button>
+            <button className="primary full">{t("Запустить")}</button>
           </form>
         </Modal>
       )}

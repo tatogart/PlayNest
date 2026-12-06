@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { DESKS, blockedAt, spawnAt } from "../../shared/src/world.js";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import staticFiles from "@fastify/static";
@@ -15,6 +16,7 @@ import {
   tokenHash,
   userById,
   verifyPassword,
+  hashPassword,
   type DB,
 } from "./db.js";
 import {
@@ -28,6 +30,8 @@ import {
 } from "../../games/src/engine.js";
 import {
   COLORS,
+  MAPS,
+  DEFAULT_SETTINGS,
   type Player,
   type User,
   type RoomView,
@@ -40,17 +44,42 @@ const nickname = z
   .min(3)
   .max(20)
   .regex(/^[\p{L}\p{N}_-]+$/u, "Используйте буквы, цифры, _ или -");
-const password = z.string().min(10).max(128);
+const password = z
+  .string()
+  .min(10)
+  .max(128)
+  .refine(
+    (p) => /[\p{L}]/u.test(p) && /\d/.test(p),
+    "Use at least 10 characters, a letter and a number",
+  );
+const email = z.email().trim().toLowerCase().max(254);
+const registration = z
+  .object({ name: nickname, email, password, confirmPassword: z.string() })
+  .refine((b) => b.password === b.confirmPassword, "Passwords do not match");
 const text = z.string().trim().min(1).max(400);
 const avatarSchema = z.object({
   color: z.enum(COLORS),
   hair: z.enum(["short", "tuft", "none"]),
   hat: z.boolean(),
+  glasses: z.boolean().optional(),
+  clothing: z.enum(["hoodie", "jacket", "suit"]).optional(),
+  accessory: z.enum(["none", "badge"]).optional(),
 });
-const settingsSchema = z.object({
-  theme: z.enum(["dark", "light"]),
-  reducedMotion: z.boolean(),
-});
+const settingsSchema = z
+  .object({
+    theme: z.enum(["dark", "light", "classic", "system"]),
+    reducedMotion: z.boolean(),
+    language: z.enum(["ru", "en"]),
+    quality: z.enum(["low", "medium", "high"]),
+    crt: z.boolean(),
+    volume: z.number().min(0).max(1),
+    muted: z.boolean(),
+    typingSounds: z.boolean(),
+    wallpaper: z.enum(["plain", "dusk", "confetti", "grid", "mint"]),
+    accent: z.enum(["purple", "blue", "mint"]),
+    profileVisibility: z.enum(["friends", "private"]),
+  })
+  .partial();
 const customQuiz = z
   .array(
     z.object({
@@ -74,7 +103,9 @@ type Room = {
   owner: string;
   capacity: number;
   private: boolean;
-  map: "house" | "garden";
+  map: import("../../shared/src/types.js").WorldMap;
+  event: import("../../shared/src/types.js").RoomEvent | null;
+  nextEvent: number;
   players: Map<string, Member>;
   messages: ChatMessage[];
   game: Game | null;
@@ -87,6 +118,7 @@ type Options = {
   maxRooms?: number;
   maxPlayers?: number;
   roundMs?: number;
+  eventMs?: number;
 };
 export async function buildApp(options: Options = {}) {
   const production =
@@ -103,6 +135,8 @@ export async function buildApp(options: Options = {}) {
             "req.headers.cookie",
             "req.headers.authorization",
             "body.password",
+            "body.confirmPassword",
+            "body.email",
           ],
         }
       : false,
@@ -161,13 +195,13 @@ export async function buildApp(options: Options = {}) {
             : "Ошибка сервера",
     });
   });
-  const issueCookie = (reply: any, id: string) =>
-    reply.setCookie("pn_session", session(db, id), {
+  const issueCookie = (reply: any, id: string, remember = true) =>
+    reply.setCookie("pn_session", session(db, id, remember), {
       path: "/",
       httpOnly: true,
       secure: production,
       sameSite: "strict",
-      maxAge: 30 * 86400,
+      ...(remember ? { maxAge: 30 * 86400 } : {}),
     });
   function blocked(a: string, b: string) {
     return !!db
@@ -191,6 +225,7 @@ export async function buildApp(options: Options = {}) {
   }
   app.get("/api/health", async () => ({
     ok: true,
+    release: process.env.PLAYNEST_RELEASE ?? "development",
     rooms: rooms.size,
     players: membership.size,
     uptime: Math.round(process.uptime()),
@@ -214,32 +249,144 @@ export async function buildApp(options: Options = {}) {
     "/api/auth/register",
     { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } },
     async (req, reply) => {
-      const body = z.object({ name: nickname, password }).parse(req.body);
-      const u = await createUser(db, body.name, body.password);
+      const parsed = registration.safeParse(req.body);
+      if (!parsed.success)
+        throw Error(
+          "Check username, email, password strength and confirmation",
+        );
+      const b = parsed.data;
+      if (
+        db
+          .prepare("SELECT 1 FROM users WHERE email=? OR name_key=?")
+          .get(b.email, b.name.toLowerCase())
+      )
+        throw Error("Username or email is already in use");
+      const u = await createUser(db, b.name, b.password, b.email);
       issueCookie(reply, u.id);
-      return { user: u };
+      return { user: userById(db, u.id) };
     },
   );
+  const attempts = new Map<string, { n: number; until: number }>();
   app.post(
     "/api/auth/login",
-    { config: { rateLimit: { max: 8, timeWindow: "10 minutes" } } },
+    { config: { rateLimit: { max: 12, timeWindow: "10 minutes" } } },
     async (req, reply) => {
       const b = z
-        .object({ name: nickname, password: z.string().min(1).max(128) })
+        .object({
+          identifier: z.string().trim().min(1).max(254).optional(),
+          name: z.string().trim().min(1).max(254).optional(),
+          password: z.string().min(1).max(128),
+          remember: z.boolean().default(true),
+        })
         .parse(req.body);
+      const key = (b.identifier ?? b.name ?? "").toLowerCase();
+      if (!key) throw Error("Enter email or username");
+      const now = Date.now();
+      for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
+      if (attempts.size >= 1000 && !attempts.has(key))
+        throw Error("Please try again later");
+      const a = attempts.get(key) ?? { n: 0, until: now + 15 * 60000 };
+      if (a.n >= 8)
+        throw Error("Too many login attempts. Try again in 15 minutes");
+      a.n++;
+      attempts.set(key, a);
       const row = db
-        .prepare("SELECT id,password FROM users WHERE name_key=?")
-        .get(b.name.toLowerCase()) as any;
+        .prepare("SELECT id,password FROM users WHERE name_key=? OR email=?")
+        .get(key, key) as any;
       const dummy = "00000000000000000000000000000000:" + "00".repeat(64);
       const valid = await verifyPassword(b.password, row?.password ?? dummy);
       if (!row?.password || !valid) {
         reply.code(401);
-        return { error: "Неверный никнейм или пароль" };
+        return { error: "Invalid username, email or password" };
       }
-      issueCookie(reply, row.id);
+      attempts.delete(key);
+      issueCookie(reply, row.id, b.remember);
       return { user: userById(db, row.id) };
     },
   );
+  app.get("/api/auth/recovery", async () => ({
+    available: false,
+    reason: "Email delivery is not configured. Password reset is unavailable.",
+  }));
+  app.post(
+    "/api/auth/recover",
+    { config: { rateLimit: { max: 3, timeWindow: "1 hour" } } },
+    async (req, reply) => {
+      z.object({ email }).parse(req.body);
+      return reply.code(503).send({
+        error:
+          "Email delivery is not configured. No reset email has been sent.",
+      });
+    },
+  );
+  app.post(
+    "/api/auth/upgrade",
+    { config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } },
+    async (req, reply) => {
+      const u = requireUser(req);
+      if (!u.guest) throw Error("Account is already registered");
+      const b = registration.parse(req.body);
+      if (
+        db
+          .prepare(
+            "SELECT 1 FROM users WHERE (name_key=? OR email=?) AND id<>?",
+          )
+          .get(b.name.toLowerCase(), b.email, u.id)
+      )
+        throw Error("Username or email is already in use");
+      const hash = await hashPassword(b.password);
+      db.prepare(
+        "UPDATE users SET name=?,name_key=?,email=?,password=?,guest=0 WHERE id=?",
+      ).run(b.name, b.name.toLowerCase(), b.email, hash, u.id);
+      db.prepare("DELETE FROM sessions WHERE user_id=?").run(u.id);
+      disconnectUser(u.id);
+      issueCookie(reply, u.id);
+      const r = rooms.get(membership.get(u.id) ?? "");
+      if (r) {
+        r.players.get(u.id)!.name = b.name;
+        broadcast(r);
+      }
+      return { user: userById(db, u.id) };
+    },
+  );
+  app.delete("/api/me", async (req, reply) => {
+    const u = requireUser(req);
+    const b = z
+      .object({
+        confirm: z.literal("DELETE"),
+        password: z.string().max(128).optional(),
+      })
+      .parse(req.body);
+    if (!u.guest) {
+      const row = db
+        .prepare("SELECT password FROM users WHERE id=?")
+        .get(u.id) as any;
+      if (!b.password || !(await verifyPassword(b.password, row.password)))
+        throw Error("Password confirmation is required");
+    }
+    leave(u.id);
+    disconnectUser(u.id);
+    db.exec("BEGIN");
+    try {
+      for (const sql of [
+        "DELETE FROM friends WHERE a=? OR b=?",
+        "DELETE FROM blocks WHERE a=? OR b=?",
+        "DELETE FROM mutes WHERE a=? OR b=?",
+        "DELETE FROM messages WHERE sender=? OR recipient=?",
+        "DELETE FROM reports WHERE reporter=? OR target=?",
+      ])
+        db.prepare(sql).run(u.id, u.id);
+      db.prepare("DELETE FROM history WHERE user_id=?").run(u.id);
+      db.prepare("DELETE FROM discoveries WHERE user_id=?").run(u.id);
+      db.prepare("DELETE FROM users WHERE id=?").run(u.id);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    reply.clearCookie("pn_session", { path: "/" });
+    return { ok: true };
+  });
   app.post("/api/auth/logout", async (req, reply) => {
     const u = requireUser(req);
     db.prepare("DELETE FROM sessions WHERE hash=?").run(
@@ -281,9 +428,18 @@ export async function buildApp(options: Options = {}) {
         settings: settingsSchema.optional(),
       })
       .parse(req.body);
+    if (b.avatar) {
+      if (
+        (b.avatar.glasses && u.games < 1) ||
+        (b.avatar.clothing === "suit" && u.games < 3) ||
+        (b.avatar.clothing === "jacket" && u.wins < 1) ||
+        (b.avatar.accessory === "badge" && u.games < 1)
+      )
+        throw Error("Unlock this cosmetic by playing games");
+    }
     db.prepare("UPDATE users SET avatar=?,settings=? WHERE id=?").run(
       JSON.stringify(b.avatar ?? u.avatar),
-      JSON.stringify(b.settings ?? u.settings),
+      JSON.stringify({ ...u.settings, ...b.settings }),
       u.id,
     );
     const r = rooms.get(membership.get(u.id) ?? "");
@@ -302,19 +458,45 @@ export async function buildApp(options: Options = {}) {
       .all(u.id);
   });
   app.get("/api/rooms", async (req) => {
+    requireUser(req);
+    return [];
+  });
+  app.get("/api/profiles/:id", async (req) => {
     const u = requireUser(req);
-    return [...rooms.values()]
-      .filter(
-        (r) =>
-          !r.private && ![...r.players.keys()].some((id) => blocked(u.id, id)),
-      )
-      .map((r) => ({
-        code: r.code,
-        name: r.name,
-        count: r.players.size,
-        capacity: r.capacity,
-        activity: r.game ? r.game.kind : "house",
-      }));
+    const id = (req.params as any).id;
+    const target = userById(db, id);
+    if (
+      !target ||
+      blocked(u.id, id) ||
+      (target.id !== u.id &&
+        (target.settings.profileVisibility === "private" || !friends(u.id, id)))
+    )
+      throw Error("Profile is private");
+    const { email, settings, ...profile } = target;
+    return { profile };
+  });
+  app.get("/api/discoveries", async (req) => {
+    const u = requireUser(req);
+    return db
+      .prepare("SELECT secret FROM discoveries WHERE user_id=?")
+      .all(u.id);
+  });
+  app.get("/api/mutes", async (req) => {
+    const u = requireUser(req);
+    return db.prepare("SELECT b id FROM mutes WHERE a=?").all(u.id);
+  });
+  app.post("/api/mutes", async (req) => {
+    const u = requireUser(req);
+    const b = z
+      .object({ id: z.string().uuid(), muted: z.boolean() })
+      .parse(req.body);
+    if (!userById(db, b.id) || b.id === u.id) throw Error("Player unavailable");
+    if (b.muted)
+      db.prepare("INSERT OR IGNORE INTO mutes VALUES(?,?)").run(u.id, b.id);
+    else db.prepare("DELETE FROM mutes WHERE a=? AND b=?").run(u.id, b.id);
+    const r = rooms.get(membership.get(u.id) ?? "");
+    if (r) broadcast(r);
+    return { ok: true };
   });
   app.get("/api/social", async (req) => {
     const u = requireUser(req);
@@ -467,10 +649,17 @@ export async function buildApp(options: Options = {}) {
       capacity: r.capacity,
       private: r.private,
       map: r.map,
+      event: r.event,
       players: [...r.players.values()].map(
         ({ input, lastJump, sessionHash, disconnectAt, ...p }) => p,
       ),
-      messages: r.messages.filter((m) => !blocked(id, m.userId)),
+      messages: r.messages.filter(
+        (m) =>
+          !blocked(id, m.userId) &&
+          !db
+            .prepare("SELECT 1 FROM mutes WHERE a=? AND b=?")
+            .get(id, m.userId),
+      ),
       game: r.game ? gameView(r.game, id) : null,
     };
   }
@@ -482,11 +671,12 @@ export async function buildApp(options: Options = {}) {
     const g = r.game;
     if (!g || g.phase !== "results" || g.recorded) return;
     g.recorded = true;
-    const best = Math.max(...Object.values(g.scores));
+    const best = Math.max(0, ...g.order.map((id) => g.scores[id] ?? 0));
     db.exec("BEGIN");
     try {
       for (const [id, score] of Object.entries(g.scores)) {
-        const won = score === best && score > 0 ? 1 : 0;
+        if (!userById(db, id)) continue;
+        const won = g.order.includes(id) && score === best && score > 0 ? 1 : 0;
         db.prepare("INSERT INTO history VALUES(?,?,?,?,?,?)").run(
           randomUUID(),
           id,
@@ -608,8 +798,7 @@ export async function buildApp(options: Options = {}) {
         id,
         name: u.name,
         avatar: u.avatar,
-        x: (r.players.size % 4) * 3 - 5,
-        z: 2 + Math.floor(r.players.size / 4) * 2,
+        ...spawnAt(r.map, r.players.size),
         y: 0,
         rotation: 0,
         emote: "",
@@ -630,9 +819,11 @@ export async function buildApp(options: Options = {}) {
           name: z.string().trim().min(3).max(40),
           capacity: z.number().int().min(2).max(8),
           private: z.boolean(),
-          map: z.enum(["house", "garden"]),
+          map: z.enum(MAPS),
         })
         .parse(data);
+      if (!b.private)
+        throw Error("Only private rooms are available in this release");
       if (rooms.size >= maxRooms) throw Error("Лимит комнат достигнут");
       if (!membership.has(id) && membership.size >= maxPlayers)
         throw Error("Сервер заполнен");
@@ -645,6 +836,8 @@ export async function buildApp(options: Options = {}) {
       } while (rooms.has(code));
       const r: Room = {
         ...b,
+        event: null,
+        nextEvent: Date.now() + (options.eventMs ?? 90000),
         lobby: {
           activity: "draw",
           drawRounds: 4,
@@ -704,7 +897,15 @@ export async function buildApp(options: Options = {}) {
           capacity: z.number().int().min(2).max(8),
           lobby: z
             .object({
-              activity: z.enum(["draw", "quiz"]),
+              activity: z.enum([
+                "draw",
+                "quiz",
+                "meeting",
+                "office",
+                "support",
+                "mystery",
+                "party",
+              ]),
               drawRounds: z.number().int().min(2).max(8),
               quizRounds: z.number().int().min(3).max(8),
               drawSeconds: z.union([
@@ -721,6 +922,8 @@ export async function buildApp(options: Options = {}) {
             .optional(),
         })
         .parse(data);
+      if (!b.private)
+        throw Error("Only private rooms are available in this release");
       if (b.capacity < r.players.size) throw Error("В комнате больше игроков");
       const changed =
         b.lobby && JSON.stringify(b.lobby) !== JSON.stringify(r.lobby);
@@ -734,6 +937,69 @@ export async function buildApp(options: Options = {}) {
       const { r, p } = current(s);
       if (r.game?.phase === "playing") throw Error("Раунд уже начался");
       p.ready = z.boolean().parse(data?.ready);
+      broadcast(r);
+    });
+    on("world:interact", 3, (data) => {
+      const { u, r, p } = current(s);
+      if (r.game?.phase === "playing" && r.game.order.includes(u.id))
+        throw Error("Leave the activity before using objects");
+      const target = z
+        .enum(["computer", "sofa", "lights", "secret"])
+        .parse(data?.target);
+      if (target === "computer") {
+        if (r.event?.kind === "freeze")
+          throw Error("Computer is frozen. Help the team reboot it");
+        if (!DESKS[r.map].some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 2.8))
+          throw Error("Move closer to a computer");
+        return { app: "desktop" };
+      }
+      if (target === "sofa") {
+        if (Math.hypot(p.x + 4, p.z + 3.5) > 3)
+          throw Error("Move closer to the sofa");
+        p.emote = "sit";
+        p.x = -4;
+        p.z = -3.5;
+        p.y = 0.7;
+        broadcast(r);
+        return { app: null };
+      }
+      if (
+        (target === "secret" && Math.hypot(p.x + 6.8, p.z + 5) > 2.5) ||
+        (target === "lights" && Math.hypot(p.x + 7, p.z + 2) > 2.5)
+      )
+        throw Error("Move closer to the object");
+      r.event = {
+        id: randomUUID(),
+        kind: target === "secret" ? "secret" : "lights",
+        endsAt: Date.now() + 25000,
+        votes: [],
+      };
+      r.nextEvent = Date.now() + (options.eventMs ?? 90000);
+      if (target === "secret")
+        db.prepare("INSERT OR IGNORE INTO discoveries VALUES(?,?)").run(
+          u.id,
+          "hidden-terminal",
+        );
+      broadcast(r);
+      return { app: target === "secret" ? "terminal" : null };
+    });
+    on("event:resolve", 2, () => {
+      const { r, u } = current(s);
+      if (!r.event) throw Error("No active event");
+      if (!r.event.votes.includes(u.id)) r.event.votes.push(u.id);
+      if (
+        r.event.votes.length >=
+        [...r.players.values()].filter((p) => p.online).length
+      )
+        r.event = null;
+      broadcast(r);
+    });
+    on("game:leave", 1, () => {
+      const { r, u } = current(s);
+      if (!r.game) throw Error("No activity");
+      removePlayer(r.game, u.id);
+      record(r);
+      r.players.get(u.id)!.ready = false;
       broadcast(r);
     });
     on("move", 16, (data) => {
@@ -804,7 +1070,15 @@ export async function buildApp(options: Options = {}) {
       const { r } = own(s);
       const b = z
         .object({
-          kind: z.enum(["draw", "quiz"]),
+          kind: z.enum([
+            "draw",
+            "quiz",
+            "meeting",
+            "office",
+            "support",
+            "mystery",
+            "party",
+          ]),
           questions: customQuiz.optional(),
         })
         .parse(data);
@@ -816,6 +1090,7 @@ export async function buildApp(options: Options = {}) {
       if (ids.some((id) => !r.players.get(id)!.ready))
         throw Error("Дождитесь готовности всех игроков");
       const config = {
+        language: userById(db, id)!.settings.language,
         rounds: b.kind === "draw" ? r.lobby.drawRounds : r.lobby.quizRounds,
         seconds: b.kind === "draw" ? r.lobby.drawSeconds : r.lobby.quizSeconds,
       };
@@ -826,7 +1101,8 @@ export async function buildApp(options: Options = {}) {
     });
     on("game:answer", 2, (data) => {
       const { r } = current(s);
-      if (!r.game) throw Error("Игра не запущена");
+      if (!r.game || !r.game.order.includes(id))
+        throw Error("Игра не запущена");
       answer(r.game, id, z.number().int().min(0).max(3).parse(data?.choice));
       broadcast(r);
     });
@@ -904,6 +1180,27 @@ export async function buildApp(options: Options = {}) {
   const tick = setInterval(() => {
     const now = Date.now();
     for (const r of rooms.values()) {
+      if (r.event && now >= r.event.endsAt) {
+        r.event = null;
+        broadcast(r);
+      }
+      if (!r.game && now >= r.nextEvent && r.players.size > 1) {
+        const kinds = [
+          "freeze",
+          "lights",
+          "atmosphere",
+          "task",
+          "secret",
+        ] as const;
+        r.event = {
+          id: randomUUID(),
+          kind: kinds[randomInt(kinds.length)],
+          endsAt: now + 25000,
+          votes: [],
+        };
+        r.nextEvent = now + (options.eventMs ?? 90000);
+        broadcast(r);
+      }
       if (r.game?.phase === "playing" && now >= r.game.endsAt) {
         nextRound(r.game);
         if (options.roundMs && r.game.phase === "playing")
@@ -920,12 +1217,10 @@ export async function buildApp(options: Options = {}) {
         if (p.disconnectAt && now - p.disconnectAt > 500)
           p.input = { x: 0, z: 0, jump: false };
         const len = Math.max(1, Math.hypot(p.input.x, p.input.z));
-        if (!r.game && p.emote !== "sit") {
+        if ((!r.game || !r.game.order.includes(p.id)) && p.emote !== "sit") {
           const x = p.x + (p.input.x / len) * 0.32,
             z = p.z + (p.input.z / len) * 0.32;
-          const inSofa = x > -6.3 && x < -2.3 && z > -4.7 && z < -2.7;
-          const inTable = x > 1.3 && x < 4.7 && z > -2.4 && z < 0.4;
-          if (!inSofa && !inTable) {
+          if (!blockedAt(r.map, x, z)) {
             p.x = Math.max(-7.3, Math.min(7.3, x));
             p.z = Math.max(-5.3, Math.min(5.3, z));
           }

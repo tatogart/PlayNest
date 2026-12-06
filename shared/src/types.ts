@@ -10,13 +10,59 @@ export type Avatar = {
   color: string;
   hair: "short" | "tuft" | "none";
   hat: boolean;
+  glasses?: boolean;
+  clothing?: "hoodie" | "jacket" | "suit";
+  accessory?: "none" | "badge";
+};
+export type UserSettings = {
+  theme: "dark" | "light" | "classic" | "system";
+  reducedMotion: boolean;
+  language: "ru" | "en";
+  quality: "low" | "medium" | "high";
+  crt: boolean;
+  volume: number;
+  muted: boolean;
+  typingSounds: boolean;
+  wallpaper: "plain" | "dusk" | "confetti" | "grid" | "mint";
+  accent: "purple" | "blue" | "mint";
+  profileVisibility: "friends" | "private";
+};
+export const DEFAULT_SETTINGS: UserSettings = {
+  theme: "dark",
+  reducedMotion: false,
+  language: "ru",
+  quality: "medium",
+  crt: false,
+  volume: 0.35,
+  muted: false,
+  typingSounds: false,
+  wallpaper: "plain",
+  accent: "purple",
+  profileVisibility: "friends",
+};
+export const MAPS = [
+  "office",
+  "club",
+  "apartment",
+  "chill",
+  "studio",
+  "house",
+  "garden",
+] as const;
+export type WorldMap = (typeof MAPS)[number];
+export type RoomEvent = {
+  id: string;
+  kind: "freeze" | "lights" | "secret" | "atmosphere" | "task";
+  endsAt: number;
+  votes: string[];
 };
 export type User = {
   id: string;
   name: string;
   guest: boolean;
   avatar: Avatar;
-  settings: { theme: "dark" | "light"; reducedMotion: boolean };
+  email?: string;
+  settings: UserSettings;
   wins: number;
   games: number;
 };
@@ -32,7 +78,8 @@ export type Player = {
   online: boolean;
   ready: boolean;
 };
-export type GameKind = "draw" | "quiz";
+export type GameKind =
+  "draw" | "quiz" | "meeting" | "office" | "support" | "mystery" | "party";
 export type Stroke = {
   points: [number, number][];
   color: string;
@@ -40,6 +87,7 @@ export type Stroke = {
 };
 export type Question = { prompt: string; options: string[]; answer: number };
 export type GameView = {
+  participating: boolean;
   kind: GameKind;
   phase: "playing" | "results";
   round: number;
@@ -70,7 +118,8 @@ export type RoomView = {
   owner: string;
   capacity: number;
   private: boolean;
-  map: "house" | "garden";
+  map: WorldMap;
+  event: RoomEvent | null;
   players: Player[];
   game: GameView | null;
   messages: ChatMessage[];

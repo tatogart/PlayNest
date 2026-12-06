@@ -1,0 +1,14 @@
+[Unit]
+Description=PlayNest opt-in release updater
+After=network-online.target playnest.service
+Wants=network-online.target
+ConditionPathExists=/etc/playnest-update.env
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/playnest-update.env
+ExecStart=/usr/bin/flock -n /run/lock/playnest-update.lock /usr/bin/node /usr/local/lib/playnest/update.mjs --apply
+TimeoutStartSec=10min
+UMask=0077
+Nice=10

@@ -6,3 +6,6 @@ data/
 *.db*
 playwright-report/
 test-results/
+
+/release.json
+/release-artifacts/

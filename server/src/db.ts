@@ -9,7 +9,7 @@ import {
   createHash,
 } from "node:crypto";
 import { promisify } from "node:util";
-import type { User } from "../../shared/src/types.js";
+import { DEFAULT_SETTINGS, type User } from "../../shared/src/types.js";
 const scrypt = promisify(scryptCallback);
 export function openDB(path: string) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -24,6 +24,15 @@ export function openDB(path: string) {
  CREATE INDEX IF NOT EXISTS message_pair ON messages(sender,recipient,created);
  CREATE TABLE IF NOT EXISTS history(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,score INTEGER NOT NULL,won INTEGER NOT NULL,created INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS session_user ON sessions(user_id);`);
+  // Additive and idempotent: existing accounts, settings and scores remain intact.
+  const columns = db.prepare("PRAGMA table_info(users)").all() as {
+    name: string;
+  }[];
+  if (!columns.some((c) => c.name === "email"))
+    db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+  db.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS user_email ON users(email) WHERE email IS NOT NULL; CREATE TABLE IF NOT EXISTS mutes(a TEXT NOT NULL,b TEXT NOT NULL,PRIMARY KEY(a,b));CREATE TABLE IF NOT EXISTS discoveries(user_id TEXT NOT NULL,secret TEXT NOT NULL,PRIMARY KEY(user_id,secret));",
+  );
   return db;
 }
 export type DB = ReturnType<typeof openDB>;
@@ -35,7 +44,8 @@ export function userById(db: DB, id: string): User | undefined {
     name: row.name,
     guest: !!row.guest,
     avatar: JSON.parse(row.avatar),
-    settings: JSON.parse(row.settings),
+    settings: { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings) },
+    email: row.email ?? undefined,
     wins: row.wins,
     games: row.games,
   };
@@ -54,12 +64,12 @@ export async function verifyPassword(password: string, stored: string) {
 export function tokenHash(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
-export function session(db: DB, userId: string) {
+export function session(db: DB, userId: string, remember = true) {
   const token = randomBytes(32).toString("base64url");
   db.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(
     tokenHash(token),
     userId,
-    Date.now() + 30 * 86400000,
+    Date.now() + (remember ? 30 * 86400000 : 12 * 3600000),
     Date.now(),
   );
   return token;
@@ -75,14 +85,15 @@ export async function createUser(
   db: DB,
   name: string,
   password?: string,
+  email?: string,
 ): Promise<User> {
   const id = randomUUID();
   const avatar = { color: "#9b8cff", hair: "tuft", hat: false };
-  const settings = { theme: "dark", reducedMotion: false };
+  const settings = DEFAULT_SETTINGS;
   const hash = password ? await hashPassword(password) : null;
   try {
     db.prepare(
-      "INSERT INTO users(id,name,name_key,password,guest,avatar,settings,created) VALUES(?,?,?,?,?,?,?,?)",
+      "INSERT INTO users(id,name,name_key,password,guest,avatar,settings,created,email) VALUES(?,?,?,?,?,?,?,?,?)",
     ).run(
       id,
       name,
@@ -92,6 +103,7 @@ export async function createUser(
       JSON.stringify(avatar),
       JSON.stringify(settings),
       Date.now(),
+      email ?? null,
     );
   } catch {
     throw Error("Этот никнейм уже занят");

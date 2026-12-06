@@ -1,5 +1,7 @@
 # PlayNest roadmap
 
+Current Retro Social scope and remaining work: [RETRO_SOCIAL_PLAN.md](RETRO_SOCIAL_PLAN.md). Earlier sections below document the Alpha/Retro Party milestones.
+
 ## Delivered in this PR
 
 Foundation, accounts/guests/sessions, real rooms, shared procedural house, authoritative movement, room chat, Draw and Quiz game loops, friends and DMs, basic safety tools, CI and deploy templates. Validation results are in docs/VALIDATION.md.
@@ -32,3 +34,9 @@ Delivered PlayNest OS desktop, movable/minimizable persistent windows, a taskbar
 ## Infrastructure evolution
 
 Single Node process with SQLite WAL and in-memory rooms first. Add process-level CPU/RAM telemetry, longer performance traces, reconnect-resume protocol and crash recovery only as evidence warrants. Do not build assets on the small VPS or deploy heavy containers by default.
+
+### Owner follow-up: quiet waiting flow and updates
+
+- Implemented: static clean title/desktop wallpaper instead of 3D waiting rooms, immediate 2D lobby, clearer light/dark settings, additional original sound cues and optional typing sounds.
+- Prepared and locally tested: opt-in updater, manual GitHub release workflow, checksum verification, active-room deferral, SQLite backup and failed-startup code rollback. Not installed or enabled on a VPS; no release published.
+- Later with the owner: review, initial deployment, environment/required-approval configuration, disk-retention operations, real SMTP/provider delivery and email confirmation tokens.
