@@ -311,12 +311,10 @@ export async function buildApp(options: Options = {}) {
     { config: { rateLimit: { max: 3, timeWindow: "1 hour" } } },
     async (req, reply) => {
       z.object({ email }).parse(req.body);
-      return reply
-        .code(503)
-        .send({
-          error:
-            "Email delivery is not configured. No reset email has been sent.",
-        });
+      return reply.code(503).send({
+        error:
+          "Email delivery is not configured. No reset email has been sent.",
+      });
     },
   );
   app.post(
@@ -675,6 +673,7 @@ export async function buildApp(options: Options = {}) {
     db.exec("BEGIN");
     try {
       for (const [id, score] of Object.entries(g.scores)) {
+        if (!userById(db, id)) continue;
         const won = g.order.includes(id) && score === best && score > 0 ? 1 : 0;
         db.prepare("INSERT INTO history VALUES(?,?,?,?,?,?)").run(
           randomUUID(),

@@ -1,6 +1,6 @@
-# PlayNest · 0.1 Alpha
+# PlayNest · Retro Social
 
-**Your Place to Play.** PlayNest OS is an original Retro Party desktop for a small group of friends. Drag and minimize windows, start a room directly with a nickname, choose a game and mark yourself ready. Original procedural 3D house, server-authoritative rooms and movement, text chat, PlayDraw and PlayQuiz. No paid features or enabled voice chat.
+**Retro Social.** A world-first private multiplayer game with in-world computers, PlayNest OS, Draw.exe, Quiz.exe and shared office/puzzle rounds. See [Retro Social](docs/RETRO_SOCIAL.md) and [implementation plan](RETRO_SOCIAL_PLAN.md) for delivered scope and remaining work.
 
 ## Run locally
 
@@ -41,8 +41,8 @@ See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manage
 ## Implemented
 
 - React/TypeScript/Vite, Zustand, lazy-loaded React Three Fiber/Three.js house; original illustrations and low-poly avatars.
-- Guest accounts, registration, scrypt password hashes, case-insensitive unique nicknames, persistent profiles/settings/history, revocable hashed sessions and logout.
-- Public/private rooms, 2–8 seats, link/code invitations, two map palettes, owner transfer, kick/close, 30-second reconnect grace and owner reassignment.
+- Guest accounts, email registration/username-or-email login, guest conversion, deletion, scrypt password hashes, case-insensitive unique nicknames, persistent profiles/settings/history, revocable hashed sessions and logout.
+- Private rooms, 2–8 seats, link/code invitations, five procedural spaces, owner transfer, kick/close, 30-second reconnect grace and owner reassignment.
 - Server movement inputs at 10 Hz, normalized speed, world/furniture bounds, client interpolation, mouse orbit, jump, nearby sofa seating, emotes and touch controls.
 - PlayDraw: secret word, drawing authority, network strokes, guesses, scoring, 60-second rounds, rotating drawers, results, disconnect handling, return to house.
 - PlayQuiz: shuffled questions, server clock/scoring, one answer per round, 20-second rounds, results, custom validated sets of 3–20 questions.
@@ -51,7 +51,7 @@ See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manage
 
 ## Scope and limitations
 
-This is a playable Alpha implementation, not completion of the full product specification. [ROADMAP.md](ROADMAP.md) tracks remaining games and social features. Rooms, messages in rooms and in-progress games are in RAM and end on restart; identity, friends, private messages, settings and completed results persist. One active socket per account is supported. Server restarts do not resume games. The garden is a house palette variation, not a separate outdoor world. No password recovery or guest-to-account conversion is provided yet. Each quiz result does not yet include explanations for all questions.
+This is a playable Alpha implementation, not completion of the full product specification. [ROADMAP.md](ROADMAP.md) tracks remaining games and social features. Rooms, messages in rooms and in-progress games are in RAM and end on restart; identity, friends, private messages, settings and completed results persist. One active socket per account is supported. Server restarts do not resume games. The garden is a house palette variation, not a separate outdoor world. Guest conversion is implemented. Password recovery requires an operator-configured email service and currently reports unavailable. Each quiz result does not yet include explanations for all questions.
 
 Chat uses plain React text rendering, length/rate limits and a basic English word/link filter, not comprehensive automated moderation. Reports require manual review; no moderator is guaranteed to be online. Blocks remove shared room access and prevent friend/DM contact in either direction. A private room is accessible to anyone with its invitation code. Browser history navigation inside the application is not a full router; invitations load directly by URL.
 

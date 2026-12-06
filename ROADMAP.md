@@ -1,5 +1,7 @@
 # PlayNest roadmap
 
+Current Retro Social scope and remaining work: [RETRO_SOCIAL_PLAN.md](RETRO_SOCIAL_PLAN.md). Earlier sections below document the Alpha/Retro Party milestones.
+
 ## Delivered in this PR
 
 Foundation, accounts/guests/sessions, real rooms, shared procedural house, authoritative movement, room chat, Draw and Quiz game loops, friends and DMs, basic safety tools, CI and deploy templates. Validation results are in docs/VALIDATION.md.

@@ -36,5 +36,5 @@ jobs:
             deploy
       - uses: actions/upload-artifact@v4
         with:
-          name: retro-party-screenshots
-          path: test-results/retro-*.png
+          name: retro-social-screenshots
+          path: test-results/social-*.png

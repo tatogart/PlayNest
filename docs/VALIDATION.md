@@ -1,4 +1,8 @@
-# Validation · 5 December 2026
+# Validation
+
+Current Retro Social checks (6 December 2026): 14 server/integration tests and 4 browser scenarios pass. See [RETRO_SOCIAL.md](RETRO_SOCIAL.md). Earlier sections below record the Alpha/Retro Party baseline.
+
+## Alpha baseline · 5 December 2026
 
 For the later Retro Party redesign, see [RETRO-PARTY.md](RETRO-PARTY.md): 9 server tests and 3 browser scenarios pass. The measurements below document the original Alpha baseline.
 
