@@ -1,3 +1,4 @@
+import EmailVerification from "./EmailVerification";
 import { useState } from "react";
 import { api, useStore } from "./store";
 import { useDesktop } from "./desktop";
@@ -20,7 +21,14 @@ export function Accounts({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [recovery, setRecovery] = useState(false);
+  const [checkEmail, setCheckEmail] = useState(false);
   const register = mode === "register";
+  if (checkEmail)
+    return (
+      <div className="account-app">
+        <EmailVerification key={user?.id} autoSend onDone={onDone} />
+      </div>
+    );
   return (
     <div className="account-app">
       <h2>
@@ -61,6 +69,15 @@ export function Accounts({
               });
             useStore.getState().setUser(res.user);
             useStore.getState().connect();
+            setPassword("");
+            setConfirmation("");
+            if (register) {
+              const status = await api("/auth/email/status").catch(() => null);
+              if (status?.available && !status.verified) {
+                setCheckEmail(true);
+                return;
+              }
+            }
             onDone();
           } catch (e) {
             setError(t((e as Error).message));
@@ -73,8 +90,8 @@ export function Accounts({
           <>
             <p className="notice">
               {L(
-                "Почтовый сервис ещё не настроен. Восстановление пароля недоступно; письма не отправляются.",
-                "Email delivery is not configured. Password recovery is unavailable; no email is sent.",
+                "Восстановление пароля пока недоступно. С этого экрана письма не отправляются.",
+                "Password recovery is unavailable; no email is sent from this screen.",
               )}
             </p>
             <button

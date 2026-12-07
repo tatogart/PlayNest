@@ -48,3 +48,7 @@ This is a short Cloud/loopback smoke test. Other local verification activity may
 - Actual VPS sustained capacity, database growth/backup restore, monitoring and disk budgets.
 - Accessibility audit, broader language moderation and staffed review of reports.
 - Nginx/systemd templates are provided but not installed or validated on a target Ubuntu host here.
+
+## Gmail confirmation checks
+
+32 server/installer/updater/email tests and five browser scenarios cover the added flow. The browser confirmation test runs a real isolated Fastify/SQLite server with a capturing test mail adapter; it enters the server-generated code, checks wrong-code rejection and reloads the verified account. Gmail credentials and actual inbox delivery are not available in automated checks. Runtime dependency audit reports zero known vulnerabilities at this validation. New email schema changes are additive, and prior legacy-data/auth/multiplayer regressions still pass.

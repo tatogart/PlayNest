@@ -38,9 +38,21 @@ Before switching, the updater checks SQLite integrity and takes an online WAL-sa
 
 This mechanism is tested with temporary local releases, checksum rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. It is not yet certified on the owner's VPS. No timer has been enabled, no remote host changed by the agent. Publishing the first Alpha distribution release was subsequently authorized through the owner’s one-command installation request.
 
-## Email confirmation — next deployment step
+## Gmail confirmation setup
 
-Account registration currently stores an email address but does not verify it. Recovery is explicitly unavailable. To enable real verification later, choose the sending domain/provider, configure SPF/DKIM and supply provider credentials through the server environment. Implementation must use expiring single-use hashed tokens, resend limits and the HTTPS public origin; keep guest conversion and existing progress. Test actual delivery to the owner's mailbox before enabling verification for everyone. Never mark addresses verified or pretend to send a message until delivery is configured.
+After updating to the email-verification release, the owner runs in their private root SSH session:
+
+```sh
+node /opt/playnest/current/deploy/setup-mail.mjs
+```
+
+The command asks for a dedicated Gmail address and a Google **app password** with terminal echo suppressed. Enable Google two-step verification and create the app password in https://myaccount.google.com/apppasswords if the account supports it. The main Google password is not used. Do not send either password to the agent/chat or put it in a shell command, repository, screenshot or CI secret for this setup.
+
+The helper validates TLS/authentication and submits one explicitly labelled test message only to the owner's sending mailbox. If SMTP fails, the previous configuration is retained. It stores the app password plus a generated HMAC key in `/etc/playnest-mail.env` with mode 0600, installs a systemd EnvironmentFile drop-in and applies the configuration only when no game rooms are active. On busy rooms it saves configuration and asks for a later restart. It checks local health `emailDelivery:true` before claiming the configuration is active. The external health route remains blocked by nginx.
+
+Gmail must accept SMTP connections from the VPS; provider restrictions or Google policy may prevent this. A successful SMTP submission is not proof of inbox delivery: the owner must check Inbox/Spam for the test message and then complete a real registration/Settings code round-trip. No Gmail credential or actual inbox delivery is available in Cloud tests. Verification stays unavailable rather than faking a sent code when credentials/configuration are missing.
+
+Backend codes are crypto-random, six-digit, ten-minute, one-use and stored as HMACs with `EMAIL_CODE_SECRET`, not plaintext or a brute-forceable unkeyed code hash. Five guesses are allowed per code. Persistent budgets cap resend attempts to 60 seconds apart, three per recipient/hour, ten per recipient/day, fifty total/hour and two hundred total/day (including failures). These are application caps, not guarantees of Gmail account quotas. Expired attempts/budgets are pruned. Plain codes are only in the real outgoing email; API responses and logs do not return them. Existing accounts/sessions/progress stay intact; an additive `email_verified` flag defaults false. Recovery remains unavailable and is not conflated with address verification.
 
 ## One-command first installation
 

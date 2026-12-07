@@ -43,3 +43,8 @@ Single Node process with SQLite WAL and in-memory rooms first. Add process-level
 
 - One-command Ubuntu 24.04 first installer is prepared with HTTPS/renewal, free sslip.io hostname support, existing-data/port checks and opt-in updates. Installation plan tests use isolated files and mocked system services; actual ACME issuance and target VPS startup must be observed when the owner runs it.
 - Version tag pushes can publish tested Alpha distribution releases without merging feature branches. Updater now bounds its own release/snapshot retention and checks free disk space.
+
+### Gmail email confirmation
+
+- Implemented: real Gmail SMTP transport, account-bound one-use codes, persistent resend/attempt budgets, additive verification flag, RU/EN registration/settings screen and private interactive VPS setup.
+- Requires owner configuration and actual inbox validation before delivery is considered working on the VPS. Password recovery and login MFA remain separate unfinished work.

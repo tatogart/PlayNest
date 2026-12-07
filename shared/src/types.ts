@@ -62,6 +62,7 @@ export type User = {
   guest: boolean;
   avatar: Avatar;
   email?: string;
+  emailVerified?: boolean;
   settings: UserSettings;
   wins: number;
   games: number;

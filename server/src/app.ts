@@ -1,3 +1,5 @@
+import { createMailer, type Mailer } from "./mail.js";
+import { EmailVerification, EmailError } from "./email-verification.js";
 import Fastify from "fastify";
 import { DESKS, blockedAt, spawnAt } from "../../shared/src/world.js";
 import cookie from "@fastify/cookie";
@@ -119,6 +121,8 @@ type Options = {
   maxPlayers?: number;
   roundMs?: number;
   eventMs?: number;
+  mailer?: Mailer;
+  emailSecret?: string;
 };
 export async function buildApp(options: Options = {}) {
   const production =
@@ -137,6 +141,7 @@ export async function buildApp(options: Options = {}) {
             "body.password",
             "body.confirmPassword",
             "body.email",
+            "body.code",
           ],
         }
       : false,
@@ -144,6 +149,12 @@ export async function buildApp(options: Options = {}) {
   });
   const db = openDB(
     options.dbPath ?? process.env.DB_PATH ?? "data/playnest.db",
+  );
+  const mailer = options.mailer ?? createMailer();
+  const verification = new EmailVerification(
+    db,
+    mailer,
+    options.emailSecret ?? process.env.EMAIL_CODE_SECRET,
   );
   await app.register(cookie);
   await app.register(rateLimit, { max: 120, timeWindow: "1 minute" });
@@ -186,6 +197,12 @@ export async function buildApp(options: Options = {}) {
   });
   app.setErrorHandler((err, req, reply) => {
     const e = err as Error & { statusCode?: number };
+    if (e instanceof EmailError) {
+      if (e.retryAfter) reply.header("Retry-After", e.retryAfter);
+      return reply
+        .code(e.statusCode)
+        .send({ error: e.message, retryAfter: e.retryAfter });
+    }
     reply.code(e instanceof z.ZodError ? 400 : (e.statusCode ?? 400)).send({
       error:
         e instanceof z.ZodError
@@ -226,6 +243,7 @@ export async function buildApp(options: Options = {}) {
   app.get("/api/health", async () => ({
     ok: true,
     release: process.env.PLAYNEST_RELEASE ?? "development",
+    emailDelivery: verification.available,
     rooms: rooms.size,
     players: membership.size,
     uptime: Math.round(process.uptime()),
@@ -264,6 +282,38 @@ export async function buildApp(options: Options = {}) {
       const u = await createUser(db, b.name, b.password, b.email);
       issueCookie(reply, u.id);
       return { user: userById(db, u.id) };
+    },
+  );
+  app.get("/api/auth/email/status", async (req) =>
+    verification.status(requireUser(req).id),
+  );
+  app.post(
+    "/api/auth/email/send",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const user = requireUser(req);
+      try {
+        return await verification.send(user.id);
+      } catch (e) {
+        if (e instanceof EmailError) {
+          if (e.retryAfter) reply.header("Retry-After", e.retryAfter);
+          return reply
+            .code(e.statusCode)
+            .send({ error: e.message, retryAfter: e.retryAfter });
+        }
+        throw e;
+      }
+    },
+  );
+  app.post(
+    "/api/auth/email/verify",
+    { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    async (req) => {
+      const u = requireUser(req);
+      const { code } = z
+        .object({ code: z.string().regex(/^\d{6}$/) })
+        .parse(req.body);
+      return { user: verification.verify(u.id, code) };
     },
   );
   const attempts = new Map<string, { n: number; until: number }>();
@@ -306,7 +356,7 @@ export async function buildApp(options: Options = {}) {
   );
   app.get("/api/auth/recovery", async () => ({
     available: false,
-    reason: "Email delivery is not configured. Password reset is unavailable.",
+    reason: "Password reset is unavailable in this release.",
   }));
   app.post(
     "/api/auth/recover",
@@ -315,7 +365,7 @@ export async function buildApp(options: Options = {}) {
       z.object({ email }).parse(req.body);
       return reply.code(503).send({
         error:
-          "Email delivery is not configured. No reset email has been sent.",
+          "Password reset is unavailable in this release. No reset email has been sent.",
       });
     },
   );
@@ -336,7 +386,7 @@ export async function buildApp(options: Options = {}) {
         throw Error("Username or email is already in use");
       const hash = await hashPassword(b.password);
       db.prepare(
-        "UPDATE users SET name=?,name_key=?,email=?,password=?,guest=0 WHERE id=?",
+        "UPDATE users SET name=?,name_key=?,email=?,password=?,guest=0,email_verified=0 WHERE id=?",
       ).run(b.name, b.name.toLowerCase(), b.email, hash, u.id);
       db.prepare("DELETE FROM sessions WHERE user_id=?").run(u.id);
       disconnectUser(u.id);
@@ -472,7 +522,7 @@ export async function buildApp(options: Options = {}) {
         (target.settings.profileVisibility === "private" || !friends(u.id, id)))
     )
       throw Error("Profile is private");
-    const { email, settings, ...profile } = target;
+    const { email, emailVerified, settings, ...profile } = target;
     return { profile };
   });
   app.get("/api/discoveries", async (req) => {
@@ -1246,6 +1296,12 @@ export async function buildApp(options: Options = {}) {
   tick.unref();
   const cleanup = setInterval(() => {
     db.prepare("DELETE FROM sessions WHERE expires<?").run(Date.now());
+    db.prepare("DELETE FROM mail_send_budget WHERE created<?").run(
+      Date.now() - 86400000,
+    );
+    db.prepare("DELETE FROM email_verifications WHERE expires<?").run(
+      Date.now() - 86400000,
+    );
     db.prepare("DELETE FROM messages WHERE created<?").run(
       Date.now() - 90 * 86400000,
     );
@@ -1261,6 +1317,7 @@ export async function buildApp(options: Options = {}) {
     );
   }
   app.addHook("onClose", async () => {
+    mailer.close?.();
     clearInterval(tick);
     clearInterval(cleanup);
     await new Promise<void>((r) => io.close(() => r()));

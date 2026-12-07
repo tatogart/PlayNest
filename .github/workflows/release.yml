@@ -64,4 +64,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           RELEASE_SHA: ${{ github.sha }}
-        run: gh release create "$RELEASE_TAG" release-artifacts/playnest.tar.gz release-artifacts/SHA256SUMS release-artifacts/install.sh --target "$RELEASE_SHA" --title "PlayNest $RELEASE_TAG" --notes "PlayNest 0.1 Alpha. Verified build with quiet desktop, private multiplayer and opt-in updates. Email verification, Race/Hide/Board and full roleplay remain unfinished. No database or secrets included."
+        run: gh release create "$RELEASE_TAG" release-artifacts/playnest.tar.gz release-artifacts/SHA256SUMS release-artifacts/install.sh --target "$RELEASE_SHA" --title "PlayNest $RELEASE_TAG" --notes "PlayNest 0.1 Alpha. Verified build with quiet desktop, private multiplayer and opt-in updates. Email verification requires owner Gmail SMTP setup. Password recovery, Race/Hide/Board and full roleplay remain unfinished. No database or secrets included."

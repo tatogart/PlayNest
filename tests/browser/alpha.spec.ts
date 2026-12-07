@@ -308,3 +308,85 @@ test("quiet wallpaper and original sounds obey mute and keyboard preferences", a
     fullPage: true,
   });
 });
+
+test("email confirmation UI uses one real server code, rejects wrong input and persists verification", async ({
+  page,
+}) => {
+  const { buildApp } = await import("../../server/src/app.js");
+  const letters: { to: string; code: string }[] = [];
+  const ctx = await buildApp({
+    dbPath: ":memory:",
+    origin: "http://localhost:3101",
+    emailSecret: "b".repeat(64),
+    mailer: {
+      available: true,
+      async sendVerification(letter) {
+        letters.push(letter);
+      },
+    },
+  });
+  await ctx.app.listen({ host: "127.0.0.1", port: 3101 });
+  try {
+    await page.goto("http://localhost:3101/");
+    await page
+      .getByRole("button", { name: "Регистрация", exact: true })
+      .click();
+    const name = "Mail" + Date.now().toString(36);
+    await page.getByLabel("Username", { exact: true }).fill(name);
+    await page
+      .getByLabel("Email", { exact: true })
+      .fill(name + "@example.test");
+    await page
+      .getByLabel("Password", { exact: true })
+      .fill("Verification12345");
+    await page
+      .getByLabel("Confirm Password", { exact: true })
+      .fill("Verification12345");
+    await page
+      .getByRole("button", { name: "Создать аккаунт", exact: true })
+      .click();
+    await expect(page.getByLabel("Verification code")).toBeVisible();
+    await expect.poll(() => letters.length).toBe(1);
+    await expect(page.locator(".email-verification")).toContainText(
+      "Код отправлен",
+    );
+    const wrong = letters[0].code === "000000" ? "111111" : "000000";
+    await page.getByLabel("Verification code").fill(wrong);
+    await page
+      .getByRole("button", { name: "Подтвердить", exact: true })
+      .click();
+    await expect(
+      page.locator(".email-verification [role=alert]"),
+    ).toContainText("Код неверный");
+    await page.getByLabel("Verification code").fill(letters[0].code);
+    await page
+      .getByRole("button", { name: "Подтвердить", exact: true })
+      .click();
+    await expect(page.locator(".email-verification")).toContainText(
+      "Почта подтверждена",
+    );
+    await page.screenshot({
+      path: "test-results/social-email-verified.png",
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await backWorld(page);
+    await page.reload();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.locator(".email-verification")).toContainText(
+      "Почта подтверждена",
+    );
+    assertEmailVerified();
+    function assertEmailVerified() {
+      expect(
+        ctx.db
+          .prepare("SELECT email_verified FROM users WHERE name=?")
+          .get(name)?.email_verified,
+      ).toBe(1);
+    }
+  } finally {
+    ctx.io.disconnectSockets(true);
+    await page.close().catch(() => {});
+    await ctx.app.close();
+  }
+});

@@ -1,3 +1,4 @@
+import EmailVerification from "./EmailVerification";
 import { useEffect, useState } from "react";
 import { api, action, safe, useStore } from "./store";
 import { useDesktop, type Preferences } from "./desktop";
@@ -326,6 +327,7 @@ export function SettingsApp() {
           {L("Прослушать", "Listen")}
         </button>
       </div>
+      {user && !user.guest && <EmailVerification key={user.id} />}
       {user && (
         <>
           <h3>{L("Активные сессии", "Active sessions")}</h3>
@@ -542,8 +544,8 @@ export function HelpApp() {
       </p>
       <p>
         {L(
-          "Восстановление пароля недоступно: почтовая доставка не настроена. Публичные комнаты и голосовой чат отключены.",
-          "Password recovery is unavailable: email delivery is not configured. Public discovery and voice chat are disabled.",
+          "Подтвердить почту кодом можно в Settings.exe. Восстановление пароля пока недоступно. Публичные комнаты и голосовой чат отключены.",
+          "Verify your email with a code in Settings.exe. Password recovery is not available yet. Public discovery and voice chat are disabled.",
         )}
       </p>
     </article>

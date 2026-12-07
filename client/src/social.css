@@ -1411,3 +1411,33 @@ html[lang="ru"] .social-os .quiz-panel:before {
     max-height: none;
   }
 }
+
+.email-verification {
+  margin: 24px 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.email-verification p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.email-verification form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.email-verification label {
+  margin: 0;
+}
+.email-verification input {
+  max-width: 180px;
+  font: 20px monospace;
+  letter-spacing: 5px;
+}
+.email-verification button {
+  min-height: 36px;
+}

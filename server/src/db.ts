@@ -30,6 +30,13 @@ export function openDB(path: string) {
   }[];
   if (!columns.some((c) => c.name === "email"))
     db.exec("ALTER TABLE users ADD COLUMN email TEXT");
+  if (!columns.some((c) => c.name === "email_verified"))
+    db.exec(
+      "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0",
+    );
+  db.exec(`CREATE TABLE IF NOT EXISTS email_verifications(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,code_hash TEXT NOT NULL,expires INTEGER NOT NULL,attempts INTEGER NOT NULL,last_attempt INTEGER NOT NULL,sent INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS mail_send_budget(id INTEGER PRIMARY KEY,recipient TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS mail_budget_time ON mail_send_budget(created);`);
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS user_email ON users(email) WHERE email IS NOT NULL; CREATE TABLE IF NOT EXISTS mutes(a TEXT NOT NULL,b TEXT NOT NULL,PRIMARY KEY(a,b));CREATE TABLE IF NOT EXISTS discoveries(user_id TEXT NOT NULL,secret TEXT NOT NULL,PRIMARY KEY(user_id,secret));",
   );
@@ -46,6 +53,7 @@ export function userById(db: DB, id: string): User | undefined {
     avatar: JSON.parse(row.avatar),
     settings: { ...DEFAULT_SETTINGS, ...JSON.parse(row.settings) },
     email: row.email ?? undefined,
+    emailVerified: !!row.email_verified,
     wins: row.wins,
     games: row.games,
   };

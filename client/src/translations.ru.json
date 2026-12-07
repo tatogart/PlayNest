@@ -66,5 +66,12 @@
   "EAST": "ВОСТОК",
   "WEST": "ЗАПАД",
   "SOUTH": "ЮГ",
-  "UP": "ВВЕРХ"
+  "UP": "ВВЕРХ",
+  "Register an email address first": "Сначала зарегистрируйте почтовый адрес",
+  "Email delivery is not configured. No verification email has been sent.": "Отправка писем пока недоступна. Код не отправлен.",
+  "Wait before requesting another code": "Подождите перед повторной отправкой кода",
+  "Email sending limit reached. Try again later.": "Достигнут лимит писем. Попробуйте позже.",
+  "Could not send the verification email. Try again later.": "Не удалось отправить письмо. Попробуйте позже.",
+  "Invalid or expired verification code": "Код неверный или срок его действия истёк",
+  "Enter the six-digit code": "Введите шестизначный код"
 }

@@ -22,11 +22,12 @@
     "load": "tsx tests/load.ts"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
-    "tsx": "^4.21.0",
-    "concurrently": "^9.2.1",
+    "@playwright/test": "^1.57.0",
     "@types/node": "^24.10.0",
-    "@playwright/test": "^1.57.0"
+    "@types/nodemailer": "^8.0.2",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
   },
   "overrides": {
     "ws": "^8.23.1"

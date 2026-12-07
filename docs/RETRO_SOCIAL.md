@@ -14,7 +14,7 @@ The menu uses a static text-free wallpaper. Creating/joining opens a compact 2D 
 
 Registered users can delete their own account only after password confirmation and typing DELETE. Related private messages, relationships, sessions, reports and history are removed transactionally. Guest deletion still requires explicit DELETE. Cookie sessions use secure production flags; a non-remembered login uses a browser-session cookie with a 12-hour server lifetime, while remembered sessions last 30 days. Login has IP and per-identifier attempt limits.
 
-Email delivery is intentionally unavailable. `/api/auth/recovery` returns `available:false`; `/api/auth/recover` returns 503 and does not claim delivery. Configuring a real transport, reset tokens and verification remains a release step.
+Email verification now supports Gmail SMTP over authenticated TLS. It stays unavailable until the owner configures a Gmail app password and HMAC secret. `/api/auth/recovery` still reports unavailable: password reset is a separate unfinished feature. No reset delivery is simulated.
 
 ## Privacy and server authority
 
@@ -45,3 +45,10 @@ At the owner's request, the title and waiting flow now use a static wallpaper in
 There are now 17 original synthesized cues, with room entry/exit, readiness, window close/minimize and optional keyboard feedback added to the previous sounds. Settings includes a sound preview selector, shared volume and mute controls. Password fields never trigger keyboard feedback.
 
 The optional release/update pipeline is documented in [DEPLOYMENT.md](DEPLOYMENT.md). It is disabled until installed and explicitly enabled by the owner; no VPS deployment or GitHub release publication took place. Email confirmation is a subsequent configuration/implementation step, not an already working feature.
+
+
+## Email confirmation
+
+Existing accounts remain usable and preserve progress; email is not silently marked verified. A configured registration opens a six-digit code form. Existing registered users can confirm in Settings.exe. Codes expire in ten minutes, are HMAC-protected with a separate root-configured secret, permit at most five guesses and are removed after success. Resend has a persistent 60-second cooldown; per-recipient and global rolling mail budgets survive restarts. Failures never claim delivery or activate a code. Status/code requests require the authenticated account, cannot select another recipient and check request origin.
+
+This confirms the address; it is not login MFA and does not add password recovery. API tests inject an isolated test mailer and browser tests drive the actual verification server against a test mailbox adapter. Actual Gmail delivery requires owner setup and an inbox check; it has not been proven by the automated tests.
