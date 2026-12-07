@@ -231,3 +231,36 @@ test("email API enforces session/CSRF, ignores requested recipients and confirms
     true,
   );
 });
+
+test("Gmail setup starts through the installed current symlink", async (t) => {
+  if (process.getuid?.() === 0) {
+    t.skip("Main entry test requires an unprivileged user");
+    return;
+  }
+  const { mkdtemp, mkdir, copyFile, symlink, rm } =
+    await import("node:fs/promises");
+  const { join, resolve } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { execFile } = await import("node:child_process");
+  const root = await mkdtemp(join(tmpdir(), "playnest-mail-entry-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "releases/v0.1.1/deploy"), { recursive: true });
+  await copyFile(
+    resolve("deploy/setup-mail.mjs"),
+    join(root, "releases/v0.1.1/deploy/setup-mail.mjs"),
+  );
+  await symlink(join(root, "releases/v0.1.1"), join(root, "current"));
+  const result = await new Promise<{
+    code: number | string | null;
+    stderr: string;
+  }>((r) =>
+    execFile(
+      process.execPath,
+      [join(root, "current/deploy/setup-mail.mjs")],
+      { timeout: 5000 },
+      (e, _out, stderr) => r({ code: e?.code ?? 0, stderr }),
+    ),
+  );
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /Запустите команду как root/);
+});

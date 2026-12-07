@@ -79,3 +79,7 @@ curl -fsSL https://github.com/tatogart/PlayNest/releases/latest/download/install
 ```
 
 This selects the repository's latest published distribution release. Source and bootstrap remain reviewable in the tagged release.
+
+### Gmail setup launch fix (v0.1.2)
+
+The setup helper now resolves its actual entry path before checking whether it was invoked directly. This fixes a silent no-op when the owner runs `/opt/playnest/current/deploy/setup-mail.mjs` through the versioned `current` symlink. A subprocess regression test checks that this invocation reaches the main function. On v0.1.1 the immediate workaround is `cd /opt/playnest/current` followed by `node deploy/setup-mail.mjs`. No SMTP configuration or credentials are changed by this launch-only fix.

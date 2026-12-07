@@ -6,7 +6,6 @@ import { Writable } from "node:stream";
 import { randomBytes } from "node:crypto";
 import { execFile as exec } from "node:child_process";
 import { promisify } from "node:util";
-import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 const execFile = promisify(exec);
 export function mailEnvironment(user, password, secret) {
@@ -140,7 +139,7 @@ async function main() {
 }
 if (
   process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+  import.meta.url === pathToFileURL(await fs.realpath(process.argv[1])).href
 )
   main().catch((e) => {
     console.error(e.message);
