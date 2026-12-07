@@ -34,6 +34,16 @@ PORT=3000 PUBLIC_ORIGIN=http://localhost:3000 npm start
 
 For production set `NODE_ENV=production` and an HTTPS `PUBLIC_ORIGIN` (see [deployment](docs/DEPLOYMENT.md)). Production cookies require HTTPS. No VPS has been deployed by this change.
 
+## One-command Ubuntu VPS installation
+
+On a fresh Ubuntu 24.04 VPS with Node.js 24 and curl already installed, the owner can run as root:
+
+```sh
+curl -fsSL https://github.com/tatogart/PlayNest/releases/latest/download/install.sh -o /tmp/pn.sh && bash /tmp/pn.sh --auto-update
+```
+
+This selects the latest published **Alpha** distribution release, configures a free sslip.io hostname from the server’s public IPv4, requests a real HTTPS certificate and enables hourly release updates. Builds/tests run on GitHub Actions. An existing installation or conflicting service is retained rather than replaced. Use `--host your-domain.example` for an owned domain, or omit `--auto-update` to keep updates disabled. See [deployment details, certificate terms and limitations](docs/DEPLOYMENT.md). No SSH key or agent access is required.
+
 ## Retro Party
 
 See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manager, personalization, original synthesized sound, lobby readiness and round settings. Closing the room window offers minimize/leave. The current waiting flow is a 2D lobby; the earlier 3D room is no longer loaded by the UI. Browser checks use port 3100.

@@ -9,13 +9,13 @@ import { pathToFileURL } from "node:url";
 const execFile = promisify(exec);
 const tagPattern = /^v\d+\.\d+\.\d+$/;
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-async function readableTree(path) {
+export async function makeServiceReadable(path) {
   const stat = await fs.lstat(path);
   if (stat.isSymbolicLink()) return;
   await fs.chmod(path, stat.isDirectory() || stat.mode & 0o111 ? 0o755 : 0o644);
   if (stat.isDirectory())
     for (const name of await fs.readdir(path))
-      await readableTree(join(path, name));
+      await makeServiceReadable(join(path, name));
 }
 export function checksum(bytes, sums) {
   const expected = sums
@@ -44,6 +44,30 @@ export function validateArchive(entries, listing) {
       .some((line) => !["-", "d"].includes(line[0]))
   )
     throw Error("Archive links/devices are not allowed");
+}
+export async function pruneHistory(root, keepPaths) {
+  const backups = join(root, "backups");
+  const files = (await fs.readdir(backups))
+    .filter((n) => /^\d{13}-v\d+\.\d+\.\d+\.db$/.test(n))
+    .sort()
+    .reverse();
+  for (const name of files.slice(7)) {
+    const path = join(backups, name);
+    if ((await fs.lstat(path)).isFile()) await fs.unlink(path);
+  }
+  const releases = join(root, "releases");
+  const names = (await fs.readdir(releases))
+    .filter((n) => tagPattern.test(n))
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  const retained = new Set([
+    ...keepPaths,
+    ...names.slice(0, 3).map((n) => join(releases, n)),
+  ]);
+  for (const name of names) {
+    const path = join(releases, name);
+    if (!retained.has(path) && (await fs.lstat(path)).isDirectory())
+      await fs.rm(path, { recursive: true });
+  }
 }
 export async function installRelease({
   root,
@@ -106,7 +130,7 @@ export async function installRelease({
     await fs.access(join(stage, "server/dist/server/src/index.js"));
     await fs.access(join(stage, "client/dist/index.html"));
     await installDeps(stage);
-    await readableTree(stage);
+    await makeServiceReadable(stage);
     const latest = await health();
     if (latest.players > 0 || latest.rooms > 0)
       return {
@@ -124,7 +148,19 @@ export async function installRelease({
     const running = await health(tag);
     if (!running.ok || running.release !== tag)
       throw Error("New release failed health check");
-    return { status: "updated", tag, previous, backup: backupPath };
+    let cleanupWarning;
+    try {
+      await pruneHistory(root, [previous, target]);
+    } catch (e) {
+      cleanupWarning = e.message;
+    }
+    return {
+      status: "updated",
+      tag,
+      previous,
+      backup: backupPath,
+      ...(cleanupWarning ? { cleanupWarning } : {}),
+    };
   } catch (error) {
     if (switched) {
       await switchTo(previous);
@@ -243,6 +279,9 @@ async function main() {
       throw Error("Missing or unexpected release asset");
     return url;
   };
+  const disk = await fs.statfs(root);
+  if (disk.bavail * disk.bsize < 1200 * 1024 * 1024)
+    throw Error("Less than 1.2 GB free: update deferred");
   const archive = await getBytes(
     asset("playnest.tar.gz"),
     token,

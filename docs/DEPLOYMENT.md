@@ -34,10 +34,36 @@ Build output in this repo is ignored and is not included in Git commits. GitHub 
 
 The updater fetches the latest stable release from GitHub over HTTPS, refuses automatic downgrades, checks SHA-256 before extraction and rejects unsafe archive paths/links. The checksum detects damaged downloads; trust comes from access controls on the GitHub repository and release environment, not a separate signing key. It checks room/player counts before and after preparation and defers when a room exists. There is a small race if a room opens immediately after the final check; use a maintenance window when uninterrupted availability is required.
 
-Before switching, the updater checks SQLite integrity and takes an online WAL-safe backup under `/opt/playnest/backups/`. It switches the `current` symlink atomically, restarts and checks that health reports the expected version. Failed startup restores the previous code link and restarts it. **Database schema rollback is manual**: only additive, backward-compatible migrations are suitable for automatic releases; never release a destructive migration through this pipeline. A failed release directory is retained for inspection; remove or quarantine it before retrying the same version. Backups and old release directories are deliberately not deleted automatically. Monitor disk space and retain at least the previous known-good release plus an off-host backup; arrange reviewed cleanup before prolonged timer use on a 10 GB disk.
+Before switching, the updater checks SQLite integrity and takes an online WAL-safe backup under `/opt/playnest/backups/`. It switches the `current` symlink atomically, restarts and checks that health reports the expected version. Failed startup restores the previous code link and restarts it. **Database schema rollback is manual**: only additive, backward-compatible migrations are suitable for automatic releases; never release a destructive migration through this pipeline. A failed release directory is retained for inspection; remove or quarantine it before retrying the same version. The later retention policy below bounds only updater-created snapshots/releases while preserving current/previous code. Keep off-host backups and monitor the 10 GB disk.
 
-This mechanism is tested with temporary local releases, checksum rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. It is not yet certified on the owner's VPS. No timer has been enabled, no stable release published and no remote host changed by this task.
+This mechanism is tested with temporary local releases, checksum rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. It is not yet certified on the owner's VPS. No timer has been enabled, no remote host changed by the agent. Publishing the first Alpha distribution release was subsequently authorized through the owner’s one-command installation request.
 
 ## Email confirmation — next deployment step
 
 Account registration currently stores an email address but does not verify it. Recovery is explicitly unavailable. To enable real verification later, choose the sending domain/provider, configure SPF/DKIM and supply provider credentials through the server environment. Implementation must use expiring single-use hashed tokens, resend limits and the HTTPS public origin; keep guest conversion and existing progress. Test actual delivery to the owner's mailbox before enabling verification for everyone. Never mark addresses verified or pretend to send a message until delivery is configured.
+
+## One-command first installation
+
+For the owner's fresh Ubuntu 24.04 VPS, Node.js 24 and curl are already installed. A tagged release now includes `deploy/install.sh` and `deploy/install.mjs`. The bootstrap downloads the latest published distribution release from the public GitHub repository, validates SHA-256 and safe archive entries, then starts the release's installer. A version-tag push runs the complete release pipeline on GitHub Actions before any assets become downloadable; no build takes place on the VPS. The release channel starts at v0.1.0 **Alpha** and is not a claim that the full product roadmap is finished.
+
+Example after the first distribution release is published:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tatogart/PlayNest/v0.1.0/deploy/install.sh -o /tmp/playnest-install.sh && bash /tmp/playnest-install.sh --host 185-76-242-5.sslip.io --auto-update
+```
+
+This owner-authorized command installs nginx/Certbot, production runtime dependencies, a dedicated unprivileged game account, versioned code, private SQLite storage, HTTPS, certificate renewal and the opt-in hourly release timer. It creates a Let's Encrypt account using `--agree-tos --register-unsafely-without-email`; no delivery address is supplied and certificate-expiry emails are unavailable. The public free sslip.io DNS hostname points to the owner's IP; it is not an owned domain, depends on that external DNS service and may encounter ACME issuance/rate limits. An owned domain can be substituted once its DNS resolves to this VPS. Ports 80/443 must be reachable from the Internet. Initial application limits are four private rooms / 24 players, pending actual host measurements.
+
+The installer checks existing configuration/data and occupied ports before system changes and refuses automatic takeover. It serves only a temporary challenge/503 endpoint until real certificate issuance succeeds. It then verifies the local server version and TLS endpoint before enabling updates. A failure stops the newly started game/update service and retains release files/any SQLite database for inspection; do not delete data or blindly rerun it after a partial failure. Root access is needed for system service/certificate setup; the game runs as `playnest`. It does not configure SSH keys or take remote control.
+
+Automatic updates mean **published versioned releases**, not every commit to a development branch. Publishing new releases remains a deliberate repository-owner action; source still builds/tests on GitHub. The updater keeps seven of its own timestamped SQLite snapshots and the latest three version directories, always preserving the current and previous code paths. Other backups are untouched. It refuses to prepare an upgrade below 1.2 GB free space. Off-host backup and real VPS monitoring are still the owner's operational tasks. Cleanup failures are reported without rolling back an otherwise healthy update.
+
+Stopping updates later: `systemctl disable --now playnest-update.timer`, then set `PLAYNEST_AUTO_UPDATE=0` in `/etc/playnest-update.env`. The initial installer is intentionally not an updater and refuses to replace an existing installation. No VPS has been modified by the agent: the owner executes the installation command in their own session.
+
+The release also publishes the small bootstrap as `install.sh`. Without `--host`, it derives a free sslip.io hostname from a public IPv4 interface and verifies DNS. Private-only/NAT servers must supply a real hostname explicitly. The shortest owner command is:
+
+```sh
+curl -fsSL https://github.com/tatogart/PlayNest/releases/latest/download/install.sh -o /tmp/pn.sh && bash /tmp/pn.sh --auto-update
+```
+
+This selects the repository's latest published distribution release. Source and bootstrap remain reviewable in the tagged release.

@@ -40,3 +40,6 @@ Single Node process with SQLite WAL and in-memory rooms first. Add process-level
 - Implemented: static clean title/desktop wallpaper instead of 3D waiting rooms, immediate 2D lobby, clearer light/dark settings, additional original sound cues and optional typing sounds.
 - Prepared and locally tested: opt-in updater, manual GitHub release workflow, checksum verification, active-room deferral, SQLite backup and failed-startup code rollback. Not installed or enabled on a VPS; no release published.
 - Later with the owner: review, initial deployment, environment/required-approval configuration, disk-retention operations, real SMTP/provider delivery and email confirmation tokens.
+
+- One-command Ubuntu 24.04 first installer is prepared with HTTPS/renewal, free sslip.io hostname support, existing-data/port checks and opt-in updates. Installation plan tests use isolated files and mocked system services; actual ACME issuance and target VPS startup must be observed when the owner runs it.
+- Version tag pushes can publish tested Alpha distribution releases without merging feature branches. Updater now bounds its own release/snapshot retention and checks free disk space.

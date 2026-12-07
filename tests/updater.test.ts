@@ -166,3 +166,29 @@ test("updater snapshots a live SQLite WAL database with its existing accounts", 
     db.close();
   }
 });
+
+test("updater retention keeps current/previous code and seven own snapshots, preserving unrelated files", async (t) => {
+  const f = await fixture(t);
+  const { pruneHistory } = await import(
+    new URL("../deploy/update.mjs", import.meta.url).href
+  );
+  const backups = join(f.root, "backups");
+  await mkdir(backups);
+  for (let i = 0; i < 10; i++)
+    await writeFile(
+      join(backups, `${1700000000000 + i}-v0.1.0.db`),
+      "snapshot",
+    );
+  await writeFile(join(backups, "owner-manual.db"), "keep");
+  for (let i = 1; i <= 5; i++)
+    await mkdir(join(f.root, "releases", `v0.${i}.0`), { recursive: true });
+  await pruneHistory(f.root, [f.old, join(f.root, "releases/v0.4.0")]);
+  const { readdir } = await import("node:fs/promises");
+  assert.equal((await readdir(backups)).length, 8);
+  assert.equal(
+    await readFile(join(backups, "owner-manual.db"), "utf8"),
+    "keep",
+  );
+  assert.ok((await readdir(join(f.root, "releases"))).includes("v0.1.0"));
+  assert.ok(!(await readdir(join(f.root, "releases"))).includes("v0.2.0"));
+});

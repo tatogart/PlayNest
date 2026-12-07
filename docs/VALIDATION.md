@@ -1,3 +1,7 @@
+# One-command installer verification
+
+Current release preparation additionally passes 26 installer/server/updater tests and four browser scenarios. Installer system commands are simulated against isolated temporary files: tests cover TLS-before-game order, account privilege checks, existing data/occupied-port refusal, certificate and health failures, explicit updates-off mode and free-hostname detection. No actual ACME certificate issuance or VPS service execution is claimed until the owner runs the command. The real tagged pipeline repeats types/tests/audit/build/browser checks before publishing artifacts. Older verification records follow.
+
 # Current follow-up validation
 
 The owner removed 3D waiting rooms. The loaded interface now has a static wallpaper and direct 2D lobby. Current checks: 19 server/updater tests, four browser scenarios (two-client Draw/Quiz/Meeting/chat, account/theme/wallpaper sync, mobile avatar flow, audio mute/keyboard preferences), strict types and client/server build. The 924 KB 3D chunk is absent. A packaged release layout was independently installed with production-only dependencies in a temporary directory, started and checked for expected version and client content. Updater tests cover checksum/path/link rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. No VPS or release publication was performed. systemd template verification in Cloud was blocked by the read-only `/run/systemd` path; validate the units on the owner's Ubuntu host before installation.
