@@ -1,3 +1,5 @@
+import { L, t } from "./locale";
+import { GAME_APPS } from "./apps";
 import { useStore, action, safe } from "./store";
 import { PixelIcon } from "./PixelIcon";
 import type { LobbySettings } from "../../shared/src/types";
@@ -19,17 +21,9 @@ export function Lobby({ custom }: { custom: () => void }) {
     );
   return (
     <section className="party-lobby">
-      <div className="lobby-intro">
-        <span className="sticker small">MULTIPLAYER CLUB</span>
-        <h2>
-          Компания собирается<span className="waiting-dots">...</span>
-        </h2>
-        <p>Занимайте места. Сейчас будет весело.</p>
-      </div>
       <div className="lobby-seats">
-        {Array.from({ length: room.capacity }, (_, i) => {
-          const p = room.players[i];
-          return p ? (
+        {room.players.map((p) => {
+          return (
             <div
               className={"lobby-seat " + (p.ready ? "is-ready" : "")}
               key={p.id}
@@ -51,54 +45,38 @@ export function Lobby({ custom }: { custom: () => void }) {
               <b>{p.name}</b>
               <small>
                 {!p.online
-                  ? "Переподключается"
+                  ? t("Переподключается")
                   : p.ready
-                    ? "✓ Готов к игре"
-                    : "Выбирает носки…"}
+                    ? t("✓ Готов к игре")
+                    : L("Ожидает", "Waiting")}
               </small>
-            </div>
-          ) : (
-            <div className="lobby-seat empty-seat" key={i}>
-              <div className="empty-avatar">+</div>
-              <b>Место для друга</b>
-              <small>Пока свободно</small>
             </div>
           );
         })}
       </div>
       <div className="lobby-controls">
-        <div className="lobby-game-select">
-          <label>Сегодня в программе</label>
-          <div className="activity-select">
-            {(["draw", "quiz"] as const).map((kind) => (
-              <button
-                key={kind}
-                aria-label={
-                  kind === "draw" ? "Выбрать PlayDraw" : "Выбрать PlayQuiz"
-                }
-                aria-pressed={settings.activity === kind}
-                disabled={!owner}
-                onClick={() => update({ activity: kind })}
-              >
-                <PixelIcon kind={kind === "draw" ? "news" : "star"} size={30} />
-                <span>
-                  <b>{kind === "draw" ? "PlayDraw" : "PlayQuiz"}</b>
-                  <small>
-                    {kind === "draw"
-                      ? "Рисуем что-то гениальное"
-                      : "Включаем большие мозги"}
-                  </small>
-                </span>
-                {settings.activity === kind && <strong>✓</strong>}
-              </button>
+        <label>
+          {L("Активность", "Activity")}
+          <select
+            aria-label="Activity"
+            value={settings.activity}
+            disabled={!owner}
+            onChange={(e) =>
+              update({ activity: e.target.value as typeof settings.activity })
+            }
+          >
+            {GAME_APPS.filter((g) => g.ready).map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
             ))}
-          </div>
-        </div>
+          </select>
+        </label>
         <div className="round-settings">
           <label>
-            Раундов
+            {t(" Раундов ")}
             <select
-              aria-label="Количество раундов"
+              aria-label={t("Количество раундов")}
               disabled={!owner}
               value={
                 settings.activity === "draw"
@@ -122,9 +100,9 @@ export function Lobby({ custom }: { custom: () => void }) {
             </select>
           </label>
           <label>
-            На раунд
+            {t(" На раунд ")}
             <select
-              aria-label="Время раунда"
+              aria-label={t("Время раунда")}
               disabled={!owner}
               value={
                 settings.activity === "draw"
@@ -142,7 +120,8 @@ export function Lobby({ custom }: { custom: () => void }) {
               {(settings.activity === "draw" ? [30, 60, 90] : [10, 20, 30]).map(
                 (n) => (
                   <option key={n} value={n}>
-                    {n} сек.
+                    {n}
+                    {t(" сек. ")}
                   </option>
                 ),
               )}
@@ -154,7 +133,7 @@ export function Lobby({ custom }: { custom: () => void }) {
             className={"ready-button " + (me.ready ? "checked" : "")}
             onClick={() => safe(action("room:ready", { ready: !me.ready }))}
           >
-            {me.ready ? "✓ Я готов!" : "Я готов к игре"}
+            {me.ready ? t("✓ Я готов!") : t("Я готов к игре")}
           </button>
           {owner ? (
             <button
@@ -164,22 +143,23 @@ export function Lobby({ custom }: { custom: () => void }) {
                 safe(action("game:start", { kind: settings.activity }))
               }
             >
-              Начать игру <span>▶</span>
+              {t(" Начать игру ")}
+              <span>▶</span>
             </button>
           ) : (
-            <p>Владелец нажмёт «Начать», когда все будут готовы.</p>
+            <p>{t("Владелец нажмёт «Начать», когда все будут готовы.")}</p>
           )}
         </div>
         <p className="lobby-hint">
           {online.length < 2
-            ? "Пригласите хотя бы одного друга — игры лучше вдвоём."
+            ? t("Пригласите хотя бы одного друга — игры лучше вдвоём.")
             : online.every((p) => p.ready)
-              ? "Все в сборе. Время нажимать большую кнопку!"
-              : "Ждём зелёных галочек у вашей компании."}
+              ? t("Все в сборе. Время нажимать большую кнопку!")
+              : t("Ждём зелёных галочек у вашей компании.")}
         </p>
         {owner && (
           <button className="text-btn custom-quiz" onClick={custom}>
-            + Загрузить свои вопросы для PlayQuiz
+            {t(" + Загрузить свои вопросы для PlayQuiz ")}
           </button>
         )}
       </div>

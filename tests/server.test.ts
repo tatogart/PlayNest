@@ -26,8 +26,13 @@ async function waitFor(fn: () => boolean) {
   }
   throw Error("Timed out waiting for state");
 }
-async function fixture(roundMs?: number) {
-  const context = await buildApp({ dbPath: ":memory:", origin, roundMs });
+async function fixture(roundMs?: number, eventMs?: number) {
+  const context = await buildApp({
+    dbPath: ":memory:",
+    origin,
+    roundMs,
+    eventMs,
+  });
   await context.app.listen({ port: 0, host: "127.0.0.1" });
   const address = context.app.server.address() as any;
   const url = "http://127.0.0.1:" + address.port;
@@ -111,7 +116,9 @@ test("auth, case-insensitive uniqueness, sessions, profile persistence and CSRF"
     assert.equal(bad.statusCode, 403);
     const a = await f.request("/auth/register", {
       name: "StarCat",
-      password: "a-long-safe-password",
+      password: "a-long-safe-password42",
+      email: "starcat@example.test",
+      confirmPassword: "a-long-safe-password42",
     });
     assert.equal(a.statusCode, 200);
     const cookie = (a.headers["set-cookie"] as string).split(";")[0];
@@ -128,7 +135,9 @@ test("auth, case-insensitive uniqueness, sessions, profile persistence and CSRF"
     );
     const b = await f.request("/auth/login", {
       name: "starCAT",
-      password: "a-long-safe-password",
+      password: "a-long-safe-password42",
+      email: "starcat@example.test",
+      confirmPassword: "a-long-safe-password42",
     });
     assert.equal(b.statusCode, 200);
     await f.request(
@@ -144,7 +153,7 @@ test("auth, case-insensitive uniqueness, sessions, profile persistence and CSRF"
     const row = f.db
       .prepare("SELECT password FROM users WHERE name=?")
       .get("StarCat") as any;
-    assert.ok(!row.password.includes("a-long-safe-password"));
+    assert.ok(!row.password.includes("a-long-safe-password42"));
     assert.equal(
       (await f.request("/sessions", undefined, cookie)).json().length,
       2,
@@ -163,7 +172,7 @@ test("two real socket clients: room ownership, bounds, chat, drawing secrets, re
     const c = await emit(a.socket, "room:create", {
       name: "Test house",
       capacity: 2,
-      private: false,
+      private: true,
       map: "house",
     });
     assert.equal(c.ok, true);
@@ -503,6 +512,303 @@ test("lobby readiness is authoritative and round settings are validated without 
     assert.equal(
       (await emit(b.socket, "room:ready", { ready: false })).ok,
       false,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("account upgrade preserves id, progress and settings; email login, recovery, visibility and deletion are real", async () => {
+  const f = await fixture();
+  try {
+    const guest = await f.player("UpgradeUser");
+    f.db
+      .prepare("UPDATE users SET games=3,wins=1 WHERE id=?")
+      .run(guest.user.id);
+    const invalid = await f.request("/auth/register", {
+      name: "BadUser",
+      email: "not-email",
+      password: "onlyletters",
+      confirmPassword: "different",
+    });
+    assert.equal(invalid.statusCode, 400);
+    await f.request(
+      "/me",
+      {
+        settings: {
+          theme: "system",
+          language: "en",
+          quality: "low",
+          crt: true,
+          profileVisibility: "private",
+        },
+      },
+      guest.cookie,
+      "PATCH",
+    );
+    const upgrade = await f.request(
+      "/auth/upgrade",
+      {
+        name: "UpgradeUser",
+        email: "UPGRADE@example.test",
+        password: "New-safe-password42",
+        confirmPassword: "New-safe-password42",
+      },
+      guest.cookie,
+    );
+    assert.equal(upgrade.statusCode, 200, upgrade.body);
+    assert.equal(upgrade.json().user.id, guest.user.id);
+    assert.equal(upgrade.json().user.games, 3);
+    assert.equal(upgrade.json().user.settings.theme, "system");
+    assert.equal(
+      (await f.request("/me", undefined, guest.cookie)).json().user,
+      null,
+    );
+    const login = await f.request("/auth/login", {
+      identifier: "upgrade@EXAMPLE.test",
+      password: "New-safe-password42",
+      remember: false,
+    });
+    assert.equal(login.statusCode, 200, login.body);
+    assert.ok(!(login.headers["set-cookie"] as string).includes("Max-Age"));
+    const cookie = (login.headers["set-cookie"] as string).split(";")[0];
+    const duplicate = await f.request("/auth/register", {
+      name: "AnotherUser",
+      email: "upgrade@example.test",
+      password: "Other-password42",
+      confirmPassword: "Other-password42",
+    });
+    assert.equal(duplicate.statusCode, 400);
+    assert.equal(
+      (await f.request("/auth/recover", { email: "upgrade@example.test" }))
+        .statusCode,
+      503,
+    );
+    assert.equal((await f.request("/auth/recovery")).json().available, false);
+    const another = await f.player("PrivateReader");
+    assert.equal(
+      (await f.request("/profiles/" + guest.user.id, undefined, another.cookie))
+        .statusCode,
+      400,
+    );
+    assert.equal(
+      (
+        await f.request(
+          "/me",
+          { confirm: "DELETE", password: "wrong" },
+          cookie,
+          "DELETE",
+        )
+      ).statusCode,
+      400,
+    );
+    assert.equal(
+      (
+        await f.request(
+          "/me",
+          { confirm: "DELETE", password: "New-safe-password42" },
+          cookie,
+          "DELETE",
+        )
+      ).statusCode,
+      200,
+    );
+    assert.equal((await f.request("/me", undefined, cookie)).json().user, null);
+    assert.equal(
+      f.db.prepare("SELECT id FROM users WHERE id=?").get(guest.user.id),
+      undefined,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("private-only rooms, mute filtering, nearby computer authorization, shared events and earned cosmetics", async () => {
+  const f = await fixture(undefined, 350);
+  try {
+    const a = await f.player("SocialOne"),
+      b = await f.player("SocialTwo");
+    assert.equal(
+      (
+        await emit(a.socket, "room:create", {
+          name: "Public denied",
+          capacity: 8,
+          private: false,
+          map: "office",
+        })
+      ).ok,
+      false,
+    );
+    const c = await emit(a.socket, "room:create", {
+      name: "Private club",
+      capacity: 8,
+      private: true,
+      map: "club",
+    });
+    await emit(b.socket, "room:join", { code: c.data.code });
+    assert.deepEqual(
+      (await f.request("/rooms", undefined, a.cookie)).json(),
+      [],
+    );
+    assert.equal(
+      (await emit(a.socket, "world:interact", { target: "computer" })).ok,
+      true,
+    );
+    assert.equal(
+      (await emit(a.socket, "world:interact", { target: "secret" })).ok,
+      false,
+    );
+    await f.request("/mutes", { id: b.user.id, muted: true }, a.cookie);
+    await emit(b.socket, "chat", { text: "muted text" });
+    await delay(60);
+    assert.equal(
+      a.room!.messages.some((m) => m.text === "muted text"),
+      false,
+    );
+    await waitFor(() => !!a.room?.event);
+    assert.equal(a.room!.event!.id, b.room!.event!.id);
+    await emit(a.socket, "event:resolve");
+    await emit(b.socket, "event:resolve");
+    await waitFor(() => a.room?.event === null);
+    const member = f.rooms.get(c.data.code)!.players.get(a.user.id)!;
+    member.x = -6.8;
+    member.z = -5;
+    assert.equal(
+      (await emit(a.socket, "world:interact", { target: "secret" })).ok,
+      true,
+    );
+    assert.equal(
+      (await f.request("/discoveries", undefined, a.cookie)).json().length,
+      1,
+    );
+    const avatar = { ...a.user.avatar, glasses: true };
+    assert.equal(
+      (await f.request("/me", { avatar }, a.cookie, "PATCH")).statusCode,
+      400,
+    );
+    f.db.prepare("UPDATE users SET games=1 WHERE id=?").run(a.user.id);
+    assert.equal(
+      (await f.request("/me", { avatar }, a.cookie, "PATCH")).statusCode,
+      200,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("all new question-based activities have server clocks, scoring, results and participant leave handling", () => {
+  for (const kind of [
+    "meeting",
+    "office",
+    "support",
+    "mystery",
+    "party",
+  ] as const) {
+    const g = createGame(kind, ["a", "b", "c"], undefined, 1000, {
+      rounds: 3,
+      seconds: 10,
+    });
+    assert.equal(gameView(g, "a").kind, kind);
+    assert.equal(g.endsAt, 11000);
+    assert.equal((gameView(g, "a").question as any).answer, undefined);
+    answer(g, "a", g.questions[0].answer, 1100);
+    assert.ok(g.scores.a > 0);
+    while (g.phase === "playing") nextRound(g, 12000);
+    assert.equal(g.round, 3);
+    assert.equal(gameView(g, "a").phase, "results");
+  }
+});
+
+test("additive email migration preserves a legacy user, password, stats and settings", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { openDB, userById, hashPassword } =
+    await import("../server/src/db.js");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "playnest-legacy-"));
+  try {
+    const path = join(dir, "legacy.db");
+    const old = new DatabaseSync(path);
+    old.exec(
+      "CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT NOT NULL,name_key TEXT UNIQUE NOT NULL,password TEXT,guest INTEGER NOT NULL,avatar TEXT NOT NULL,settings TEXT NOT NULL,wins INTEGER DEFAULT 0,games INTEGER DEFAULT 0,created INTEGER NOT NULL)",
+    );
+    const hash = await hashPassword("Legacy-safe-pass42");
+    old
+      .prepare("INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?)")
+      .run(
+        "legacy-id",
+        "LegacyUser",
+        "legacyuser",
+        hash,
+        0,
+        JSON.stringify({ color: "#9b8cff", hair: "tuft", hat: false }),
+        JSON.stringify({ theme: "light", reducedMotion: true }),
+        2,
+        7,
+        100,
+      );
+    old.close();
+    const migrated = openDB(path);
+    const u = userById(migrated, "legacy-id")!;
+    assert.equal(u.games, 7);
+    assert.equal(u.wins, 2);
+    assert.equal(u.settings.theme, "light");
+    assert.equal(u.settings.reducedMotion, true);
+    assert.equal(u.settings.language, "ru");
+    assert.equal(
+      (
+        migrated
+          .prepare("SELECT password FROM users WHERE id=?")
+          .get("legacy-id") as any
+      ).password,
+      hash,
+    );
+    migrated.close();
+    const again = openDB(path);
+    assert.equal(userById(again, "legacy-id")?.games, 7);
+    again.close();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a participant can leave an activity without leaving the room or submitting more answers", async () => {
+  const f = await fixture();
+  try {
+    const a = await f.player("LeaveHost"),
+      b = await f.player("LeavePlayer"),
+      c = await f.player("StayPlayer");
+    const r = await emit(a.socket, "room:create", {
+      name: "Activity leave",
+      capacity: 8,
+      private: true,
+      map: "studio",
+    });
+    await emit(b.socket, "room:join", { code: r.data.code });
+    await emit(c.socket, "room:join", { code: r.data.code });
+    await emit(b.socket, "room:ready", { ready: true });
+    await emit(c.socket, "room:ready", { ready: true });
+    await emit(a.socket, "game:start", { kind: "meeting" });
+    await waitFor(() => b.room?.game?.kind === "meeting");
+    assert.equal((await emit(b.socket, "game:leave")).ok, true);
+    await waitFor(() => b.room?.game?.participating === false);
+    assert.equal(b.room!.players.length, 3);
+    assert.equal(a.room!.game!.phase, "playing");
+    assert.equal(
+      (await emit(b.socket, "game:answer", { choice: 0 })).ok,
+      false,
+    );
+    const player = f.rooms.get(r.data.code)!.players.get(b.user.id)!;
+    const before = player.x;
+    await emit(b.socket, "move", { x: 1, z: 0, jump: false });
+    await delay(200);
+    assert.ok(player.x > before);
+    player.x = -5;
+    player.z = 4;
+    assert.equal(
+      (await emit(b.socket, "world:interact", { target: "computer" })).ok,
+      true,
     );
   } finally {
     await f.close();

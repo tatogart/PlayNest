@@ -1,10 +1,10 @@
-# PlayNest · 0.1 Alpha
+# PlayNest · Retro Social
 
-**Your Place to Play.** PlayNest OS is an original Retro Party desktop for a small group of friends. Drag and minimize windows, start a room directly with a nickname, choose a game and mark yourself ready. Original procedural 3D house, server-authoritative rooms and movement, text chat, PlayDraw and PlayQuiz. No paid features or enabled voice chat.
+**Retro Social.** A compact private multiplayer game with quiet desktop wallpapers, retro applications, Draw.exe, Quiz.exe and shared office/puzzle rounds. See [Retro Social](docs/RETRO_SOCIAL.md) and [implementation plan](RETRO_SOCIAL_PLAN.md) for delivered scope and remaining work.
 
 ## Run locally
 
-Requires **Node.js 24 LTS**, npm and a browser with WebGL for the house (2D games also work without WebGL).
+Requires **Node.js 24 LTS**, npm and a modern browser. Waiting rooms no longer load a 3D scene or require WebGL.
 
 ```sh
 npm ci
@@ -34,25 +34,39 @@ PORT=3000 PUBLIC_ORIGIN=http://localhost:3000 npm start
 
 For production set `NODE_ENV=production` and an HTTPS `PUBLIC_ORIGIN` (see [deployment](docs/DEPLOYMENT.md)). Production cookies require HTTPS. No VPS has been deployed by this change.
 
+## One-command Ubuntu VPS installation
+
+On a fresh Ubuntu 24.04 VPS with Node.js 24 and curl already installed, the owner can run as root:
+
+```sh
+curl -fsSL https://github.com/tatogart/PlayNest/releases/latest/download/install.sh -o /tmp/pn.sh && bash /tmp/pn.sh --auto-update
+```
+
+This selects the latest published **Alpha** distribution release, configures a free sslip.io hostname from the server’s public IPv4, requests a real HTTPS certificate and enables hourly release updates. Builds/tests run on GitHub Actions. An existing installation or conflicting service is retained rather than replaced. Use `--host your-domain.example` for an owned domain, or omit `--auto-update` to keep updates disabled. See [deployment details, certificate terms and limitations](docs/DEPLOYMENT.md). No SSH key or agent access is required.
+
 ## Retro Party
 
-See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manager, personalization, original synthesized sound, lobby readiness and round settings. Closing the room window offers minimize/leave; the shared 3D house is in the expandable lobby section. Browser checks use port 3100.
+See [Retro Party design and behavior](docs/RETRO-PARTY.md) for the window manager, personalization, original synthesized sound, lobby readiness and round settings. Closing the room window offers minimize/leave. The current waiting flow is a 2D lobby; the earlier 3D room is no longer loaded by the UI. Browser checks use port 3100.
 
 ## Implemented
 
-- React/TypeScript/Vite, Zustand, lazy-loaded React Three Fiber/Three.js house; original illustrations and low-poly avatars.
-- Guest accounts, registration, scrypt password hashes, case-insensitive unique nicknames, persistent profiles/settings/history, revocable hashed sessions and logout.
-- Public/private rooms, 2–8 seats, link/code invitations, two map palettes, owner transfer, kick/close, 30-second reconnect grace and owner reassignment.
-- Server movement inputs at 10 Hz, normalized speed, world/furniture bounds, client interpolation, mouse orbit, jump, nearby sofa seating, emotes and touch controls.
-- PlayDraw: secret word, drawing authority, network strokes, guesses, scoring, 60-second rounds, rotating drawers, results, disconnect handling, return to house.
+- React/TypeScript/Vite, Zustand, lazy-loaded applications, original pixel avatars and text-free desktop wallpapers.
+- Guest accounts, email registration/username-or-email login, guest conversion, deletion, scrypt password hashes, case-insensitive unique nicknames, persistent profiles/settings/history, revocable hashed sessions and logout.
+- Private rooms, 2–8 seats, link/code invitations, 2D lobby, owner transfer, kick/close, 30-second reconnect grace and owner reassignment.
+- The original world source and server movement/interaction contracts are retained for compatibility; they are outside the current menu/lobby interface.
+- PlayDraw: secret word, drawing authority, network strokes, guesses, scoring, 60-second rounds, rotating drawers, results, disconnect handling, return to lobby.
 - PlayQuiz: shuffled questions, server clock/scoring, one answer per round, 20-second rounds, results, custom validated sets of 3–20 questions.
 - Friend requests/acceptance/removal, presence, friend-only private messages, room chat, emoji/reactions, typing, blocks and stored moderation reports.
-- Responsive dark/light UI, profile customization, reduced-motion preference, bounded room/chat/packet limits, rate limits, origin checks, security headers and deployment/CI files.
+- Light/Dark/System, account-synced wallpapers/settings, 17 original sound cues, optional keyboard sounds, shared volume/mute and mobile adaptation.
+- Bounded room/chat/packet limits, rate limits, origin checks and security headers.
+- Manual GitHub release builds and an opt-in VPS updater with checksum validation, online backup, room deferral and code rollback; neither publishing nor VPS updates are enabled automatically. See [deployment preparation](docs/DEPLOYMENT.md).
 
 ## Scope and limitations
 
-This is a playable Alpha implementation, not completion of the full product specification. [ROADMAP.md](ROADMAP.md) tracks remaining games and social features. Rooms, messages in rooms and in-progress games are in RAM and end on restart; identity, friends, private messages, settings and completed results persist. One active socket per account is supported. Server restarts do not resume games. The garden is a house palette variation, not a separate outdoor world. No password recovery or guest-to-account conversion is provided yet. Each quiz result does not yet include explanations for all questions.
+This is a playable Alpha implementation, not completion of the full product specification. [ROADMAP.md](ROADMAP.md) tracks remaining games and social features. Rooms, messages in rooms and in-progress games are in RAM and end on restart; identity, friends, private messages, settings and completed results persist. One active socket per account is supported. Server restarts do not resume games. Guest conversion is implemented. Gmail email confirmation is implemented but requires private operator setup and an actual inbox check. Password recovery still reports unavailable. Each quiz result does not yet include explanations for all questions.
 
 Chat uses plain React text rendering, length/rate limits and a basic English word/link filter, not comprehensive automated moderation. Reports require manual review; no moderator is guaranteed to be online. Blocks remove shared room access and prevent friend/DM contact in either direction. A private room is accessible to anyone with its invitation code. Browser history navigation inside the application is not a full router; invitations load directly by URL.
 
 CPU/RAM performance measured in Cloud is not proof of capacity on the target VPS. See [validation](docs/VALIDATION.md), [architecture](docs/ARCHITECTURE.md), [security](docs/SECURITY.md) and [deployment](docs/DEPLOYMENT.md). All times and scores use the server clock. SQLite is single-host; do not run multiple server instances against independent room state.
+
+Email confirmation setup: after the email release updates, run `node /opt/playnest/current/deploy/setup-mail.mjs` as root and enter credentials privately when prompted. See [Gmail setup](docs/DEPLOYMENT.md#gmail-confirmation-setup). Never paste a Gmail password into chat.

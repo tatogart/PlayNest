@@ -1,3 +1,5 @@
+import { GAME_APPS } from "./apps";
+import { t } from "./locale";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Clock3, Eraser, Trophy } from "lucide-react";
 import { action, safe, useStore } from "./store";
@@ -84,8 +86,9 @@ export default function Game() {
     <div className={"game-area game-" + g.kind}>
       {intro && g.phase === "playing" && (
         <div className="round-announcement" aria-live="polite">
-          ✦ Раунд {g.round} ·{" "}
-          {g.kind === "draw" ? "Кисти наготове!" : "Вы в эфире!"} ✦
+          {t(" ✦ Раунд ")}
+          {g.round} ·{" "}
+          {g.kind === "draw" ? t("Кисти наготове!") : t("Вы в эфире!")} ✦
         </div>
       )}
       <div className="game-heading">
@@ -95,7 +98,7 @@ export default function Game() {
               ? "PAINT.EXE / PLAYNEST EDITION"
               : "LIVE FROM THE PLAYNEST STUDIO"}
           </span>
-          <h2>{g.kind === "draw" ? "PlayDraw" : "PlayQuiz"}</h2>
+          <h2>{GAME_APPS.find((a) => a.id === g.kind)?.name}</h2>
         </div>
         <div
           className={
@@ -104,24 +107,33 @@ export default function Game() {
           }
         >
           <Clock3 size={17} />
-          {Math.max(0, Math.ceil((g.endsAt - now) / 1000))} с
+          {Math.max(0, Math.ceil((g.endsAt - now) / 1000))}
+          {t(" с ")}
         </div>
         <span className="chip">
-          Раунд {g.round} / {g.rounds}
+          {t(" Раунд ")}
+          {g.round} / {g.rounds}
         </span>
       </div>
       {g.phase === "results" ? (
         <div className="results">
           <Trophy size={54} />
-          <h2>Отличная игра!</h2>
-          <p>{g.notice || "Ещё один повод собраться вместе."}</p>
+          <h2>{t("Отличная игра!")}</h2>
+          <p>
+            {(g.notice ? t(g.notice) : null) ||
+              t("Ещё один повод собраться вместе.")}
+          </p>
           {ranking.map(([id, score], i) => (
             <div className="ranking" key={id}>
               <b>{i + 1}</b>
               <span>
-                {room.players.find((p) => p.id === id)?.name ?? "Игрок вышел"}
+                {room.players.find((p) => p.id === id)?.name ??
+                  t("Игрок вышел")}
               </span>
-              <strong>{score} очков</strong>
+              <strong>
+                {score}
+                {t(" очков")}
+              </strong>
             </div>
           ))}
           {owner ? (
@@ -129,28 +141,31 @@ export default function Game() {
               className="primary"
               onClick={() => safe(action("game:return"))}
             >
-              <ArrowLeft size={17} /> Вернуться в лобби
+              <ArrowLeft size={17} />
+              {t(" Вернуться в лобби ")}
             </button>
           ) : (
-            <p>Владелец вернёт всех в лобби</p>
+            <p>{t("Владелец вернёт всех в лобби")}</p>
           )}
         </div>
       ) : g.kind === "draw" ? (
         <>
           <div className="editor-toolbar">
-            <span>✎ Кисть</span>
+            <span>{t("✎ Кисть")}</span>
             <span>playdraw.bmp · 900 × 540 px</span>
           </div>
           <div className="draw-word">
             {drawer ? (
               <>
-                Ваше слово: <strong data-testid="secret-word">{g.word}</strong>
-                <small>Нарисуйте его, не используя буквы</small>
+                {t(" Ваше слово: ")}
+                <strong data-testid="secret-word">{g.word}</strong>
+                <small>{t("Нарисуйте его, не используя буквы")}</small>
               </>
             ) : (
               <>
-                Угадайте слово: <strong className="word-mask">{g.mask}</strong>
-                <small>Напишите ответ в чат комнаты</small>
+                {t(" Угадайте слово: ")}
+                <strong className="word-mask">{g.mask}</strong>
+                <small>{t("Напишите ответ в чат комнаты")}</small>
               </>
             )}
           </div>
@@ -159,7 +174,7 @@ export default function Game() {
             width={900}
             height={540}
             className={"draw-canvas " + (drawer ? "can-draw" : "")}
-            aria-label="Холст PlayDraw"
+            aria-label={t("Холст PlayDraw")}
             onPointerDown={(e) => {
               if (!drawer || now >= g.endsAt) return;
               active.current = true;
@@ -207,14 +222,14 @@ export default function Game() {
               ].map((c) => (
                 <button
                   key={c}
-                  aria-label={"Цвет " + c}
+                  aria-label={t("Цвет ") + c}
                   className={color === c ? "selected" : ""}
                   style={{ background: c }}
                   onClick={() => setColor(c)}
                 />
               ))}
               <input
-                aria-label="Толщина кисти"
+                aria-label={t("Толщина кисти")}
                 type="range"
                 min="2"
                 max="16"
@@ -225,27 +240,32 @@ export default function Game() {
                 className="clear"
                 onClick={() => safe(action("game:clear"))}
               >
-                <Eraser size={17} /> Очистить
+                <Eraser size={17} />
+                {t(" Очистить ")}
               </button>
             </div>
           )}
           <p className="game-notice">
             {g.guessed?.includes(user.id)
-              ? "✨ Вы угадали!"
-              : g.notice || "Каждый рисунок — маленькая история"}
+              ? t("✨ Вы угадали!")
+              : g.notice || t("Каждый рисунок — маленькая история")}
           </p>
         </>
       ) : (
         <div className="quiz-panel">
-          <span className="eyebrow">ПОДУМАЕМ ВМЕСТЕ</span>
-          <h2>{g.question?.prompt}</h2>
+          <span className="eyebrow">{t("ПОДУМАЕМ ВМЕСТЕ")}</span>
+          <h2>{g.question ? t(g.question.prompt) : null}</h2>
           <div className="quiz-answers">
             {g.question?.options.map((option, i) => (
               <button
                 key={i}
                 className={selected === i ? "is-selected" : ""}
                 aria-pressed={selected === i}
-                disabled={g.answered?.includes(user.id) || now >= g.endsAt}
+                disabled={
+                  !g.participating ||
+                  g.answered?.includes(user.id) ||
+                  now >= g.endsAt
+                }
                 onClick={() =>
                   safe(
                     action("game:answer", { choice: i }).then(() =>
@@ -255,26 +275,35 @@ export default function Game() {
                 }
               >
                 <b>{"ABCD"[i]}</b>
-                {option}
+                {t(option)}
                 {selected === i && <Check size={16} />}
               </button>
             ))}
           </div>
           <p>
             {g.answered?.includes(user.id)
-              ? "Ответ принят. Ждём остальных…"
-              : "Выберите один ответ. Чем быстрее, тем больше очков."}
+              ? t("Ответ принят. Ждём остальных…")
+              : t("Выберите один ответ. Чем быстрее, тем больше очков.")}
           </p>
           <small>
-            Ответили: {g.answered?.length ?? 0} /{" "}
+            {t(" Ответили: ")}
+            {g.answered?.length ?? 0} /{" "}
             {room.players.filter((p) => p.id in g.scores).length}
           </small>
         </div>
       )}
+      {g.phase === "playing" && g.participating && (
+        <button
+          className="text-btn leave-activity"
+          onClick={() => safe(action("game:leave"))}
+        >
+          {t("Покинуть активность")}
+        </button>
+      )}
       <div className="score-strip">
         {ranking.map(([id, score]) => (
           <span key={id}>
-            {room.players.find((p) => p.id === id)?.name ?? "Игрок"}{" "}
+            {room.players.find((p) => p.id === id)?.name ?? t("Игрок")}{" "}
             <b>{score}</b>
           </span>
         ))}

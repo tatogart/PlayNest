@@ -1,79 +1,97 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, action, safe, useStore } from "./store";
 import {
-  Activities,
-  Auth,
-  CreateRoom,
-  Modal,
-  Profile,
-  Room,
-  SocialPanel,
-} from "./Features";
-import OSWindow from "./OSWindow";
-import { PixelIcon, type IconKind } from "./PixelIcon";
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { api, action, safe, useStore } from "./store";
 import { useDesktop, WINDOW_TITLES, type WindowId } from "./desktop";
-import { playSound, unlockSound, type Sound } from "./sound";
-import type { RoomListing, Social } from "../../shared/src/types";
-const shortcuts: {
-  id: WindowId | "create" | "join";
-  label: string;
-  icon: IconKind;
-  hint: string;
-}[] = [
-  {
-    id: "welcome",
-    label: "Играть",
-    icon: "play",
-    hint: "Ваша следующая отличная партия",
-  },
-  {
-    id: "create",
-    label: "Создать комнату",
-    icon: "create",
-    hint: "Собрать свою компанию",
-  },
-  { id: "join", label: "Войти по коду", icon: "join", hint: "Друзья уже ждут" },
-  {
-    id: "friends",
-    label: "Друзья",
-    icon: "friends",
-    hint: "Кто сегодня в сети?",
-  },
-  {
-    id: "activities",
-    label: "Мини-игры",
-    icon: "games",
-    hint: "Папка с хорошим настроением",
-  },
-  {
-    id: "character",
-    label: "Персонаж",
-    icon: "character",
-    hint: "Это я, только пиксельный",
-  },
-  {
-    id: "settings",
-    label: "Настройки",
-    icon: "settings",
-    hint: "Всё по-твоему",
-  },
-  { id: "news", label: "Новости", icon: "news", hint: "Записки разработчиков" },
+import { L, useLocale, t } from "./locale";
+import { PixelIcon, type IconKind } from "./PixelIcon";
+import SoundBridge from "./Events";
+import { playSound } from "./sound";
+import type { GameKind, Social } from "../../shared/src/types";
+const Terminal = lazy(() => import("./Terminal"));
+const OSWindow = lazy(() => import("./OSWindow"));
+const Features = () => import("./Features");
+const Profile = lazy(() => Features().then((m) => ({ default: m.Profile })));
+const Room = lazy(() => Features().then((m) => ({ default: m.Room })));
+const SocialPanel = lazy(() =>
+  Features().then((m) => ({ default: m.SocialPanel })),
+);
+const Accounts = lazy(() =>
+  import("./Accounts").then((m) => ({ default: m.Accounts })),
+);
+const RoomsApp = lazy(() =>
+  import("./SocialApps").then((m) => ({ default: m.RoomsApp })),
+);
+const SettingsApp = lazy(() =>
+  import("./SocialApps").then((m) => ({ default: m.SettingsApp })),
+);
+const ProgressApp = lazy(() =>
+  import("./SocialApps").then((m) => ({ default: m.ProgressApp })),
+);
+const HelpApp = lazy(() =>
+  import("./SocialApps").then((m) => ({ default: m.HelpApp })),
+);
+import { GAME_APPS } from "./apps";
+const APPS: { id: WindowId; icon: IconKind }[] = [
+  { id: "room", icon: "play" },
+  { id: "rooms", icon: "network" },
+  { id: "friends", icon: "friends" },
+  { id: "chat", icon: "news" },
+  { id: "activities", icon: "games" },
+  { id: "character", icon: "character" },
+  { id: "profile", icon: "character" },
+  { id: "settings", icon: "settings" },
+  { id: "news", icon: "news" },
+  { id: "achievements", icon: "star" },
+  { id: "inventory", icon: "create" },
+  { id: "help", icon: "network" },
+  { id: "login", icon: "join" },
+  { id: "register", icon: "create" },
 ];
-async function waitConnected() {
-  if (useStore.getState().connected) return;
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      unsub();
-      reject(Error("Не удалось подключиться. Попробуйте ещё раз."));
-    }, 8000);
-    const unsub = useStore.subscribe((s) => {
-      if (s.connected) {
-        clearTimeout(timeout);
-        unsub();
-        resolve();
-      }
-    });
-  });
+function AppIcon({ id, size = 32 }: { id: string; size?: number }) {
+  const base = APPS.find((a) => a.id === id)?.icon ?? "games";
+  const seed =
+    ([...APPS.map((a) => a.id), ...GAME_APPS.map((g) => g.id)].findIndex(
+      (name) => name === id,
+    ) +
+      1) *
+    13;
+  return (
+    <span className="app-icon" style={{ width: size, height: size }}>
+      <PixelIcon kind={base} size={size} />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 8 8"
+        width={size * 0.35}
+        height={size * 0.35}
+        className="icon-signature"
+        shapeRendering="crispEdges"
+      >
+        <rect
+          width="8"
+          height="8"
+          fill={["#a78bfa", "#8fcdb8", "#e0ba85", "#8aaacb"][seed % 4]}
+        />
+        {[0, 1, 2, 3]
+          .filter((i) => seed & (1 << i))
+          .map((i) => (
+            <rect
+              key={i}
+              x={1 + (i % 2) * 3}
+              y={1 + Math.floor(i / 2) * 3}
+              width="2"
+              height="2"
+              fill="#292929"
+            />
+          ))}
+      </svg>
+    </span>
+  );
 }
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -82,267 +100,15 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <time title={now.toLocaleDateString("ru")}>
-      {now.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" })}
+    <time>
+      {now.toLocaleTimeString(
+        useLocale.getState().language === "ru" ? "ru-RU" : "en-GB",
+        {
+          hour: "2-digit",
+          minute: "2-digit",
+        },
+      )}
     </time>
-  );
-}
-function SoundBridge() {
-  const user = useStore((s) => s.user);
-  const room = useStore((s) => s.room);
-  const toast = useStore((s) => s.toast);
-  const previous = useRef<{
-    code?: string;
-    ids: string[];
-    message?: string;
-    round?: string;
-    phase?: string;
-  }>({ ids: [] });
-  useEffect(() => {
-    const unlock = () => unlockSound();
-    const click = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest("button")) playSound("click");
-    };
-    document.addEventListener("pointerdown", unlock, { once: true });
-    document.addEventListener("keydown", unlock, { once: true });
-    document.addEventListener("click", click);
-    return () => {
-      document.removeEventListener("pointerdown", unlock);
-      document.removeEventListener("keydown", unlock);
-      document.removeEventListener("click", click);
-    };
-  }, []);
-  useEffect(() => {
-    const old = previous.current;
-    const ids = room?.players.map((p) => p.id) ?? [];
-    const message = room?.messages.at(-1);
-    const round = room?.game ? room.game.kind + room.game.round : undefined;
-    if (old.code === room?.code && ids.some((id) => !old.ids.includes(id)))
-      playSound("friend");
-    if (message && old.message !== message.id && message.userId !== user?.id)
-      playSound("message");
-    if (round && old.round !== round && room?.game?.phase === "playing")
-      playSound("round");
-    if (room?.game?.phase === "results" && old.phase !== "results") {
-      const best = Math.max(...Object.values(room.game.scores));
-      playSound(
-        best > 0 && room.game.scores[user?.id ?? ""] === best
-          ? "win"
-          : "finish",
-      );
-    }
-    previous.current = {
-      code: room?.code,
-      ids,
-      message: message?.id,
-      round,
-      phase: room?.game?.phase,
-    };
-  }, [
-    room?.code,
-    room?.players.map((p) => p.id).join(","),
-    room?.messages.at(-1)?.id,
-    room?.game?.round,
-    room?.game?.kind,
-    room?.game?.phase,
-    user?.id,
-  ]);
-  useEffect(() => {
-    if (toast && /не|ошиб|дожд|проверь|заполн|недоступ|слишком/i.test(toast))
-      playSound("error");
-  }, [toast]);
-  return null;
-}
-function Preferences() {
-  const { preferences: p, setPreferences } = useDesktop();
-  const user = useStore((s) => s.user);
-  return (
-    <div className="os-preferences">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">CONTROL PANEL</span>
-          <h1>Уютно по-твоему</h1>
-          <p>Этот компьютер работает на хорошем настроении.</p>
-        </div>
-        <PixelIcon kind="settings" size={48} />
-      </div>
-      <fieldset>
-        <legend>Рабочий стол</legend>
-        <div className="preference-group">
-          <span>Обои</span>
-          <div className="wallpaper-picker">
-            {(["confetti", "grid", "mint"] as const).map((w, i) => (
-              <button
-                key={w}
-                aria-label={"Обои " + ["Конфетти", "Клетка", "Мятный вечер"][i]}
-                aria-pressed={p.wallpaper === w}
-                className={"wallpaper-swatch wallpaper-" + w}
-                onClick={() => setPreferences({ wallpaper: w })}
-              >
-                {["Конфетти", "Клетка", "Мятный вечер"][i]}
-                {p.wallpaper === w ? " ✓" : ""}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="preference-group">
-          <span>Цвет заголовков</span>
-          <div className="accent-picker">
-            {(["purple", "blue", "mint"] as const).map((accent, i) => (
-              <button
-                key={accent}
-                aria-label={
-                  ["Фиолетовые окна", "Голубые окна", "Мятные окна"][i]
-                }
-                aria-pressed={p.accent === accent}
-                data-accent={accent}
-                onClick={() => setPreferences({ accent })}
-              >
-                {p.accent === accent ? "✓" : " "}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label>
-          Тема
-          <select
-            aria-label="Тема PlayNest OS"
-            value={p.theme}
-            onChange={(e) => {
-              const theme = e.target.value as "light" | "dark";
-              setPreferences({ theme });
-              if (user)
-                safe(
-                  api("/me", "PATCH", {
-                    settings: { ...user.settings, theme },
-                  }).then(({ user }) => useStore.getState().setUser(user)),
-                );
-            }}
-          >
-            <option value="light">Светлая классика</option>
-            <option value="dark">Тёмное ретро</option>
-          </select>
-        </label>
-      </fieldset>
-      <fieldset>
-        <legend>Звук / PC SPEAKER</legend>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={!p.muted}
-            onChange={(e) => setPreferences({ muted: !e.target.checked })}
-          />
-          Включить звуки PlayNest
-        </label>
-        <label>
-          Громкость · {Math.round(p.volume * 100)}%
-          <input
-            aria-label="Громкость звука"
-            type="range"
-            min="0"
-            max="100"
-            value={Math.round(p.volume * 100)}
-            onChange={(e) => setPreferences({ volume: +e.target.value / 100 })}
-          />
-        </label>
-        <button
-          className="secondary"
-          disabled={p.muted || p.volume === 0}
-          onClick={() => playSound("startup")}
-        >
-          ▶ Проверить звук
-        </button>
-        <details className="sound-library">
-          <summary>Все системные мелодии</summary>
-          <div>
-            {(
-              [
-                "startup",
-                "open",
-                "click",
-                "friend",
-                "message",
-                "round",
-                "finish",
-                "win",
-                "error",
-              ] as Sound[]
-            ).map((s, i) => (
-              <button
-                key={s}
-                disabled={p.muted || p.volume === 0}
-                onClick={() => playSound(s)}
-              >
-                {
-                  [
-                    "Запуск",
-                    "Окно",
-                    "Кнопка",
-                    "Друг",
-                    "Сообщение",
-                    "Раунд",
-                    "Финиш",
-                    "Победа",
-                    "Ошибка",
-                  ][i]
-                }
-              </button>
-            ))}
-          </div>
-        </details>
-        <p className="fine">
-          Оригинальные синтезированные мелодии. Звук начинает работать после
-          первого нажатия.
-        </p>
-      </fieldset>
-      {user && <Profile tab="settings" />}
-    </div>
-  );
-}
-function News() {
-  return (
-    <article className="news-article">
-      <span className="sticker small">PLAYNEST OS • RETRO PARTY</span>
-      <h1>
-        Новая оболочка.
-        <br />
-        Та же ваша компания.
-      </h1>
-      <div className="news-mascot">
-        <PixelIcon kind="logo" size={100} />
-        <span>hey, player!</span>
-      </div>
-      <p>
-        Мы переехали на свой маленький игровой рабочий стол. Таскайте окна за
-        заголовки, сворачивайте дела на панель задач и приглашайте друзей в
-        комнату.
-      </p>
-      <h3>Вечерняя программа</h3>
-      <p>
-        PlayDraw рисует настроение, PlayQuiz проверяет ваши большие мозги.
-        3D-дом, чат, аккаунты и друзья остались с нами. Теперь перед началом
-        каждый может отметить готовность.
-      </p>
-      <h3>Следующие дискеты</h3>
-      <p>
-        PlayBoard, PlayRace, PlayHide и PlayParty пока в разработке. Голосовой
-        чат ещё не включён. Существующие игры работают по сети.
-      </p>
-      <h3>Играем бережно</h3>
-      <p>
-        Не делитесь личными данными. Нажмите на участника в чате, чтобы
-        заблокировать его или оставить жалобу. Жалобы сохраняются для ручной
-        модерации владельцем сервера.
-      </p>
-      <a
-        className="text-link"
-        href="https://github.com/tatogart/PlayNest"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Исходники и дорожная карта ↗
-      </a>
-    </article>
   );
 }
 export default function App() {
@@ -356,818 +122,665 @@ export default function App() {
     minimize,
     preferences,
     arrange,
+    setPreferences,
   } = useDesktop();
-  const [loaded, setLoaded] = useState(false);
-  const [boot, setBoot] = useState(true);
+  const language = useLocale((s) => s.language);
+  const [os, setOS] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [tray, setTray] = useState<"sound" | null>(null);
-  const [modal, setModal] = useState<"auth" | "create" | "leave" | null>(null);
-  const [name, setName] = useState("");
-  const [code, setCode] = useState(
+  const [intent, setIntent] = useState<"create" | "join">("create");
+  const [loaded, setLoaded] = useState(false);
+  const [context, setContext] = useState<{ x: number; y: number } | null>(null);
+  const [online, setOnline] = useState(0);
+  const [notifications, setNotifications] = useState<string[]>([]);
+  const [systemDark, setSystemDark] = useState(
+    matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  const pendingInvite = useRef(
     location.pathname.match(/^\/room\/([A-Z2-9]{6})$/)?.[1] ?? "",
   );
-  const [busy, setBusy] = useState(false);
-  const [social, setSocial] = useState<Social | null>(null);
-  const [rooms, setRooms] = useState<RoomListing[]>([]);
-  const [notifications, setNotifications] = useState<
-    { id: number; text: string }[]
-  >([]);
-  const [easter, setEaster] = useState(false);
-  const nickname = useRef<HTMLInputElement>(null);
-  const codeInput = useRef<HTMLInputElement>(null);
-  const invite = useRef(code);
-  const pending = useRef<(() => void) | null>(null);
-  const selectedGame = useRef<"draw" | "quiz">("draw");
-  const openWindow = (id: WindowId) => {
-    open(id);
+  const previousRoom = useRef<string | null>(null);
+  const openApp = (id: WindowId) => {
+    setOS(true);
     setMenu(false);
-    setTray(null);
+    setContext(null);
+    open(id);
     playSound("open");
   };
-  const requireAuth = (fn: () => void) => {
-    if (user) fn();
-    else {
-      pending.current = fn;
-      setModal("auth");
-    }
+  const create = () => {
+    setIntent("create");
+    openApp("rooms");
+  };
+  const join = () => {
+    setIntent("join");
+    openApp("rooms");
   };
   useEffect(() => {
     void api("/me")
       .then(({ user }) => {
-        useStore.getState().setUser(user);
-        if (user) useStore.getState().connect();
+        if (!useStore.getState().user) {
+          useStore.getState().setUser(user);
+          if (user) useStore.getState().connect();
+        }
       })
-      .catch((e) => useStore.getState().notify(e.message))
+      .catch((e) => useStore.getState().notify(t(e.message)))
       .finally(() => setLoaded(true));
-    const timer = setTimeout(() => setBoot(false), 700);
-    return () => clearTimeout(timer);
-  }, []);
-  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const listener = () => setSystemDark(mq.matches);
+    mq.addEventListener("change", listener);
     const resize = () => arrange();
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, [arrange]);
+    return () => {
+      mq.removeEventListener("change", listener);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = preferences.theme;
+    if (!user) return;
+    setPreferences({
+      ...user.settings,
+      theme: user.settings.theme === "light" ? "classic" : user.settings.theme,
+    });
+    useLocale.getState().setLanguage(user.settings.language);
+  }, [user?.id, user?.settings]);
+  useEffect(() => {
+    const theme =
+      preferences.theme === "system"
+        ? systemDark
+          ? "dark"
+          : "light"
+        : preferences.theme === "classic"
+          ? "light"
+          : preferences.theme;
+    document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.wallpaper = preferences.wallpaper;
     document.documentElement.dataset.accent = preferences.accent;
+    document.documentElement.dataset.crt = preferences.crt ? "true" : "false";
     document.documentElement.dataset.motion = user?.settings.reducedMotion
       ? "reduced"
       : "full";
-  }, [
-    preferences.theme,
-    preferences.wallpaper,
-    preferences.accent,
-    user?.settings.reducedMotion,
-  ]);
+    document.documentElement.lang = language;
+  }, [preferences, systemDark, language, user?.settings.reducedMotion]);
   useEffect(() => {
-    if (!connected) return;
-    if (invite.current) {
-      const joining = invite.current;
-      invite.current = "";
-      safe(action("room:join", { code: joining }));
+    if (connected && pendingInvite.current) {
+      const code = pendingInvite.current;
+      pendingInvite.current = "";
+      safe(action("room:join", { code }));
+    } else if (loaded && !user && pendingInvite.current) {
+      setIntent("join");
+      openApp("rooms");
     }
-    if (pending.current && modal !== "auth") {
-      const fn = pending.current;
-      pending.current = null;
-      fn();
-    }
-  }, [connected, modal]);
+  }, [connected, loaded, user?.id]);
   useEffect(() => {
-    if (room) {
+    if (room?.code && room.code !== previousRoom.current) {
+      setOS(true);
       open("room");
+      close("rooms");
       close("welcome");
-    } else {
-      close("room");
-      open("welcome");
     }
+    if (!room && previousRoom.current) {
+      close("room");
+      close("chat");
+      setOS(false);
+    }
+    previousRoom.current = room?.code ?? null;
   }, [room?.code]);
   useEffect(() => {
-    if (!toast) return;
-    setNotifications((n) =>
-      [{ id: Date.now(), text: toast }, ...n].slice(0, 20),
-    );
+    if (room?.game?.participating) {
+      openApp("room");
+      if (room.game.phase === "results")
+        safe(api("/me").then(({ user }) => useStore.getState().setUser(user)));
+    } else if (room?.game && !room.game.participating) {
+      close("room");
+      setOS(false);
+    }
+  }, [room?.game?.kind, room?.game?.phase, room?.game?.participating]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) {
+        setOS((v) => !v);
+        setMenu(false);
+        setContext(null);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  useEffect(() => {
+    if (toast) setNotifications((v) => [toast, ...v].slice(0, 20));
   }, [toast]);
   useEffect(() => {
     if (!user) {
-      setSocial(null);
-      setRooms([]);
+      for (const id of [
+        "friends",
+        "chat",
+        "profile",
+        "character",
+        "inventory",
+        "achievements",
+      ] as WindowId[])
+        close(id);
+      setNotifications([]);
+    }
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user) {
+      setOnline(0);
       return;
     }
-    const load = () => {
-      safe(api<Social>("/social").then(setSocial));
-      if (windows.some((w) => w.id === "rooms" && !w.minimized))
-        safe(api<RoomListing[]>("/rooms").then(setRooms));
-    };
+    const load = () =>
+      safe(
+        api<Social>("/social").then((s) =>
+          setOnline(s.friends.filter((f) => f.online).length),
+        ),
+      );
     load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
-  }, [user?.id, windows.some((w) => w.id === "rooms" && !w.minimized)]);
-  useEffect(() => {
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenu(false);
-        setTray(null);
-      }
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, []);
-  useEffect(() => {
-    const seq: string[] = [];
-    const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches("input,textarea,select")) return;
-      seq.push(e.key.toLowerCase());
-      if (seq.length > 4) seq.shift();
-      if (seq.join("") === "nest") {
-        setEaster((v) => !v);
-        playSound("win");
-      }
-    };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, []);
-  const shortcut = (id: WindowId | "create" | "join") => {
-    if (id === "create") {
-      if (user) setModal("create");
-      else {
-        openWindow("welcome");
-        requestAnimationFrame(() => nickname.current?.focus());
-      }
-    } else if (id === "join") {
-      openWindow("welcome");
-      requestAnimationFrame(() => codeInput.current?.focus());
-    } else if (id === "welcome") {
-      openWindow(room ? "room" : "welcome");
-    } else openWindow(id);
-    setMenu(false);
-  };
-  const begin = async (intent: "create" | "join") => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (intent === "join") invite.current = "";
-      let current = useStore.getState().user;
-      if (!current) {
-        const res = await api("/auth/guest", "POST", { name });
-        current = res.user;
-        useStore.getState().setUser(current);
-        useStore.getState().connect();
-      }
-      await waitConnected();
-      if (intent === "join") await action("room:join", { code });
-      else {
-        await action("room:create", {
-          name: (current!.name + " и компания").slice(0, 40),
-          capacity: 8,
-          private: true,
-          map: "house",
-        });
-        if (selectedGame.current === "quiz") {
-          const r = useStore.getState().room;
-          if (r)
-            await action("room:settings", {
-              capacity: r.capacity,
-              private: r.private,
-              lobby: { ...r.lobby, activity: "quiz" },
-            });
-        }
-      }
-    } catch (e) {
-      useStore.getState().notify((e as Error).message);
-    } finally {
-      setBusy(false);
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, [user?.id]);
+  const requireAuth = (fn: () => void) => (user ? fn() : openApp("login"));
+  const selectGame = (kind: GameKind) => {
+    if (!room) {
+      create();
+      return;
     }
-  };
-  const play = (kind: "draw" | "quiz") => {
-    selectedGame.current = kind;
-    if (room) {
-      openWindow("room");
-      if (room.owner === user?.id)
-        safe(
-          action("room:settings", {
-            capacity: room.capacity,
-            private: room.private,
-            lobby: { ...room.lobby, activity: kind },
-          }),
-        );
-    } else {
-      openWindow("welcome");
-      requestAnimationFrame(() => nickname.current?.focus());
+    if (room.owner !== user?.id) {
+      openApp("room");
+      return;
     }
+    safe(
+      action("room:settings", {
+        capacity: room.capacity,
+        private: true,
+        lobby: { ...room.lobby, activity: kind },
+      }).then(() => openApp("room")),
+    );
   };
-  const welcome = (
-    <div className="welcome-app">
-      <div className="welcome-logo">
-        <PixelIcon kind="logo" size={66} />
-        <div>
-          <h1>
-            PlayNest<span>OS</span>
-          </h1>
-          <p>Your Place to Play.</p>
-        </div>
-        <span className="version-label">
-          PARTY
-          <br />
-          EDITION
-        </span>
-      </div>
-      <div className="welcome-scene" aria-hidden="true">
-        <div className="scene-tile tile-purple">✦</div>
-        <div className="scene-tile tile-mint">✳</div>
-        <div className="party-character one">
-          <i />
-          <b />
-          <span>hey!</span>
-        </div>
-        <div className="party-character two">
-          <i />
-          <b />
-          <span>let’s play</span>
-        </div>
-        <div className="scene-star">✧</div>
-        <div className="scene-speech">
-          Вечер свободен?
-          <br />
-          <b>Теперь занят.</b>
-        </div>
-      </div>
-      <div className="welcome-caption">
-        <span>01</span>
-        <h2>Собирай друзей. Будь собой.</h2>
-        <p>Одна комната — миллион поводов посмеяться.</p>
-      </div>
-      <form
-        className="quick-start"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void begin("create");
-        }}
-      >
-        <label htmlFor="guest-nickname">
-          {user ? "ИГРОК В СИСТЕМЕ" : "КАК ТЕБЯ НАЗЫВАТЬ?"}
-          <span>{user ? "● ONLINE" : "без регистрации"}</span>
-        </label>
-        {user ? (
-          <div className="signed-player">
-            <PixelIcon kind="character" size={26} />
-            <b>{user.name}</b>
-            <button
-              type="button"
-              className="text-btn"
-              onClick={() => openWindow("profile")}
-            >
-              Мой профиль ↗
-            </button>
-          </div>
-        ) : (
-          <input
-            id="guest-nickname"
-            aria-label="Никнейм гостя"
-            ref={nickname}
-            placeholder="Твой никнейм"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            minLength={3}
-            maxLength={20}
-            autoComplete="username"
-            required
-          />
-        )}
-        <button
-          className="primary create-main"
-          disabled={busy || (!!user && !connected)}
-        >
-          <PixelIcon kind="create" size={24} />
-          {busy ? "Подключаем компанию…" : "Создать комнату"}
-          <span>→</span>
-        </button>
-        <div className="join-divider">
-          <span />
-          или друзья уже ждут
-          <span />
-        </div>
-        <div className="join-controls">
-          <input
-            ref={codeInput}
-            aria-label="Код приглашения"
-            placeholder="КОД КОМНАТЫ"
-            value={code}
-            onChange={(e) =>
-              setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, ""))
-            }
-            maxLength={6}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || code.length !== 6 || (!!user && !connected)}
-            onClick={() => {
-              if (!user && !nickname.current?.reportValidity()) return;
-              void begin("join");
-            }}
-          >
-            Присоединиться <span>↵</span>
-          </button>
-        </div>
-      </form>
-      <div className="welcome-footer">
-        <span>
-          <span className="live-dot" />
-          До 8 друзей в одной комнате
-        </span>
-        {user ? (
-          <button
-            className="text-btn"
-            onClick={() => safe(useStore.getState().logout())}
-          >
-            Выйти из аккаунта
-          </button>
-        ) : (
-          <button className="text-btn" onClick={() => setModal("auth")}>
-            Уже есть аккаунт? Войти ↗
-          </button>
-        )}
-      </div>
-    </div>
-  );
   const content = (id: WindowId): ReactNode => {
     switch (id) {
+      case "terminal":
+        return <Terminal />;
       case "welcome":
-        return welcome;
       case "room":
-        return room ? (
-          <Room openJoin={() => shortcut("join")} />
-        ) : (
-          <p>Комната закрыта.</p>
-        );
-      case "friends":
-        return <SocialPanel requireAuth={requireAuth} />;
-      case "activities":
+        return room ? <Room openJoin={join} /> : <RoomsApp intent={intent} />;
+      case "rooms":
+        return <RoomsApp intent={intent} />;
+      case "login":
+      case "register":
         return (
-          <>
-            <div className="page-heading">
-              <div>
-                <span className="eyebrow">GAMES DIRECTORY / 2 READY</span>
-                <h1>Счастье в папке «Игры»</h1>
-                <p>Выбирай, чем запомнится этот вечер.</p>
-              </div>
-              <PixelIcon kind="games" size={48} />
-            </div>
-            <Activities play={play} />
-            <div className="coming-games">
-              {[
-                ["PlayRace", "Ретро-аркада", "🏁"],
-                ["PlayHide", "Трёхмерные прятки", "👀"],
-                ["PlayParty", "Социальные игры", "🎉"],
-              ].map(([n, t, icon]) => (
-                <div key={n}>
-                  <span>{icon}</span>
-                  <b>{n}</b>
-                  <small>{t} · в разработке</small>
-                </div>
-              ))}
-            </div>
-            <p className="fine">
-              В Alpha доступны PlayDraw и PlayQuiz. Остальные дискеты ещё
-              записываются.
-            </p>
-          </>
+          <Accounts
+            mode={id}
+            onMode={(mode) => {
+              close(id);
+              openApp(mode);
+            }}
+            onDone={() => {
+              close(id);
+              if (!room) create();
+            }}
+          />
         );
       case "character":
       case "profile":
         return user ? (
           <Profile tab={id} />
         ) : (
-          <div className="empty">
-            <PixelIcon kind="character" size={64} />
-            <h2>Покажи свой характер</h2>
-            <p>Войди или начни игру гостем, чтобы настроить своего героя.</p>
-            <button className="primary" onClick={() => setModal("auth")}>
-              Войти
-            </button>
-          </div>
+          <Accounts mode="login" onMode={openApp} onDone={() => close(id)} />
         );
       case "settings":
-        return <Preferences />;
+        return <SettingsApp />;
+      case "friends":
+        return <SocialPanel requireAuth={requireAuth} />;
+      case "chat":
+        return room ? (
+          <div className="chat-only">
+            <Room openJoin={join} />
+          </div>
+        ) : (
+          <SocialPanel requireAuth={requireAuth} />
+        );
+      case "activities":
+        return (
+          <div className="game-directory">
+            <h2>Games.exe</h2>
+            {GAME_APPS.map((g, i) => (
+              <div className="game-entry" key={g.id}>
+                <AppIcon id={g.id} />
+                <div>
+                  <b>{g.name}</b>
+                  <small>
+                    {g.ready
+                      ? L(
+                          g.id === "draw"
+                            ? "Рисование"
+                            : g.id === "quiz"
+                              ? "Викторина"
+                              : "Совместные задания и головоломки",
+                          g.id === "draw"
+                            ? "Drawing"
+                            : g.id === "quiz"
+                              ? "Quiz"
+                              : "Shared tasks and puzzles",
+                        )
+                      : L("В дорожной карте", "On the roadmap")}
+                  </small>
+                </div>
+                {g.ready && (
+                  <button
+                    className="secondary"
+                    onClick={() => selectGame(g.id as GameKind)}
+                  >
+                    {L("Выбрать", "Select")}
+                  </button>
+                )}
+              </div>
+            ))}
+            <p className="fine">
+              {L(
+                "Офисные активности — совместные раунды с вопросами и задачами, не симулятор работы.",
+                "Office activities are shared question and puzzle rounds, not a work simulator.",
+              )}
+            </p>
+          </div>
+        );
+      case "achievements":
+        return <ProgressApp />;
+      case "inventory":
+        return <ProgressApp inventory />;
+      case "help":
+        return <HelpApp />;
       case "news":
-        return <News />;
+        return (
+          <article>
+            <h2>News.exe</h2>
+            <h3>Retro Social</h3>
+            <p>
+              {L(
+                "Приватные комнаты, ретро-приложения и совместные задания.",
+                "Private rooms, retro applications and shared tasks.",
+              )}
+            </p>
+            <p>
+              {L(
+                "Race.exe, Hide.exe и Board.exe ещё не реализованы. Голос и публичные комнаты отключены.",
+                "Race.exe, Hide.exe and Board.exe are not implemented yet. Voice and public discovery are disabled.",
+              )}
+            </p>
+            <a
+              className="text-link"
+              href="https://github.com/tatogart/PlayNest"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub ↗
+            </a>
+          </article>
+        );
       case "notifications":
         return (
           <>
-            <div className="page-heading">
-              <h1>Входящие пиксели</h1>
-              <button
-                className="secondary"
-                disabled={!notifications.length}
-                onClick={() => setNotifications([])}
-              >
-                Очистить
-              </button>
-            </div>
+            <h2>Notifications.exe</h2>
+            <button className="text-btn" onClick={() => setNotifications([])}>
+              {L("Очистить", "Clear")}
+            </button>
             {notifications.length ? (
-              notifications.map((n) => (
-                <div className="notification-entry" key={n.id}>
-                  <PixelIcon kind="news" size={28} />
-                  <p>{n.text}</p>
-                  <time>
-                    {new Date(n.id).toLocaleTimeString("ru", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
-                </div>
-              ))
-            ) : (
-              <div className="empty">
-                <PixelIcon kind="news" size={58} />
-                <h3>Почтовый голубь отдыхает</h3>
-                <p>Новые уведомления появятся здесь.</p>
-              </div>
-            )}
-          </>
-        );
-      case "rooms":
-        return (
-          <>
-            <div className="page-heading">
-              <div>
-                <h1>Сетевое окружение</h1>
-                <p>Публичные комнаты вашей маленькой вселенной.</p>
-              </div>
-              <button className="primary" onClick={() => shortcut("create")}>
-                + Создать
-              </button>
-            </div>
-            {rooms.length ? (
-              rooms.map((r) => (
-                <div className="room-listing panel" key={r.code}>
-                  <PixelIcon kind="network" size={38} />
-                  <div>
-                    <h3>{r.name}</h3>
-                    <small>
-                      {r.count}/{r.capacity} игроков ·{" "}
-                      {r.activity === "house" ? "Собираются" : r.activity}
-                    </small>
-                  </div>
-                  <button
-                    className="secondary"
-                    disabled={r.count >= r.capacity || r.activity !== "house"}
-                    onClick={() =>
-                      requireAuth(() =>
-                        safe(action("room:join", { code: r.code })),
-                      )
-                    }
-                  >
-                    Войти →
-                  </button>
-                </div>
-              ))
-            ) : (
-              <div className="empty">
-                <PixelIcon kind="network" size={58} />
-                <h3>
-                  {user ? "Пока тихо. Слишком тихо." : "Сначала познакомимся?"}
-                </h3>
-                <p>
-                  {user
-                    ? "Создайте публичную комнату или присоединитесь по коду."
-                    : "Войдите, чтобы увидеть публичные комнаты."}
+              notifications.map((n, i) => (
+                <p className="notice" key={i}>
+                  {t(n)}
                 </p>
-                <button
-                  className="secondary"
-                  onClick={() => (user ? shortcut("join") : setModal("auth"))}
-                >
-                  {user ? "У меня есть код" : "Войти"}
-                </button>
-              </div>
+              ))
+            ) : (
+              <p>{L("Нет уведомлений", "No notifications")}</p>
             )}
           </>
         );
     }
   };
+  const eventName = room?.event
+    ? {
+        freeze: L("Компьютер завис", "Computer froze"),
+        lights: L("Отключилось освещение", "Lights out"),
+        secret: L("Обнаружен секретный терминал", "A secret terminal appeared"),
+        atmosphere: L("Смена атмосферы", "Atmosphere shift"),
+        task: L("Совместная перезагрузка", "Shared reboot"),
+      }[room.event.kind]
+    : "";
   return (
-    <div className={"playnest-os " + (easter ? "party-mode" : "")}>
+    <div
+      className={"retro-social " + (os ? "os-visible" : "")}
+      data-language={language}
+    >
       <SoundBridge />
-      {boot && (
-        <div className="os-boot" aria-label="Загрузка PlayNest OS">
-          <PixelIcon kind="logo" size={72} />
-          <h1>PlayNest OS</h1>
-          <p>Загружаем хорошие моменты…</p>
-          <div className="boot-progress">
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
+      <div className="desktop-wallpaper" aria-hidden="true" />
+      {!room && !os && (
+        <main className="title-menu">
+          <div className="social-logo">
+            <PixelIcon kind="logo" size={45} />
+            <h1>PlayNest</h1>
           </div>
-          <small>NO BORING EVENINGS FOUND</small>
-        </div>
-      )}
-      <header className="desktop-top">
-        <span>
-          <PixelIcon kind="logo" size={17} />
-          <b>PlayNest OS</b>
-          <i>/</i> Your Place to Play.
-        </span>
-        <span className="desktop-top-right">
-          PARTY EDITION <b>v0.1</b>
-          <span>✦</span>
-        </span>
-      </header>
-      <main className="os-desktop" aria-label="Рабочий стол PlayNest">
-        <div className="desktop-shortcuts">
-          {shortcuts.map((s) => (
+          <nav aria-label="Main menu">
             <button
-              key={s.id}
-              aria-label={s.label}
-              className="desktop-shortcut"
-              title={s.hint}
-              onClick={() => shortcut(s.id)}
+              className="menu-play"
+              aria-label="Create Room"
+              onClick={create}
             >
-              <span className="shortcut-image">
-                <PixelIcon kind={s.icon} size={39} />
-                <i>↗</i>
-              </span>
-              <span>{s.label}</span>
+              {L("Создать комнату", "Create Room")} <span>↵</span>
             </button>
-          ))}
-        </div>
-        <div className="desktop-decoration" aria-hidden="true">
-          <div className="desktop-wordmark">
-            play
-            <br />
-            <span>together.</span>
-          </div>
-          <span className="desktop-sticker sticker">
-            100% FRIEND
-            <br />
-            POWERED
-          </span>
-          <div className="desktop-doodle">
-            ✦<span>☺</span>✧
-          </div>
-          <div className="desktop-note">
-            LESS SCROLLING.
-            <br />
-            MORE PLAYING.<span>↙</span>
-          </div>
-          <span className="desktop-copyright">
-            © PLAYNEST CLUB — ALL FRIENDS WELCOME
-          </span>
-        </div>
-        {loaded ? (
-          windows.map((w) => (
-            <OSWindow
-              key={w.id}
-              window={w}
-              onClose={w.id === "room" ? () => setModal("leave") : undefined}
-            >
-              {content(w.id)}
-            </OSWindow>
-          ))
-        ) : (
-          <div className="desktop-loading">Минуточку, вставляем дискету…</div>
-        )}
-      </main>
-      {menu && (
-        <>
-          <button
-            className="menu-dismiss"
-            aria-label="Закрыть меню PlayNest"
-            onClick={() => setMenu(false)}
-          />
-          <div className="start-menu">
-            <div className="start-rail">
-              PlayNest <b>OS</b>
-            </div>
-            <div className="start-items">
-              <div className="start-user">
-                <PixelIcon kind="character" size={34} />
-                <span>
-                  {user?.name ?? "Привет, будущий друг!"}
-                  <small>
-                    {user ? "Житель PlayNest" : "Your Place to Play."}
-                  </small>
-                </span>
+            <button aria-label="Join Room" onClick={join}>
+              {L("Войти в комнату", "Join Room")}
+            </button>
+            <button aria-label="Character" onClick={() => openApp("character")}>
+              {L("Персонаж", "Character")}
+            </button>
+            <button aria-label="Settings" onClick={() => openApp("settings")}>
+              {L("Настройки", "Settings")}
+            </button>
+            <div className="menu-separator" />
+            {user ? (
+              <>
+                <button onClick={() => openApp("profile")}>{user.name}</button>
+                <button onClick={() => safe(useStore.getState().logout())}>
+                  {L("Выйти", "Sign Out")}
+                </button>
+                {user.guest && (
+                  <button onClick={() => openApp("register")}>
+                    Register.exe
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="account-menu">
+                <button onClick={() => openApp("login")}>
+                  {L("Войти", "Sign In")}
+                </button>
+                <span>/</span>
+                <button onClick={() => openApp("register")}>
+                  {L("Регистрация", "Sign Up")}
+                </button>
               </div>
-              {shortcuts.map((s) => (
+            )}
+          </nav>
+        </main>
+      )}
+      {!os && (
+        <>
+          <header className="world-topbar">
+            <button
+              onClick={() => {
+                setOS(true);
+                setMenu(true);
+              }}
+            >
+              <PixelIcon kind="logo" size={19} />
+              {L("Приложения", "Applications")}
+            </button>
+            <span>{room ? room.name : ""}</span>
+            <button
+              className="language-switch"
+              onClick={() => {
+                const lang = language === "ru" ? "en" : "ru";
+                useLocale.getState().setLanguage(lang);
+                setPreferences({ language: lang });
+                if (user)
+                  safe(
+                    api("/me", "PATCH", { settings: { language: lang } }).then(
+                      ({ user }) => useStore.getState().setUser(user),
+                    ),
+                  );
+              }}
+            >
+              {language.toUpperCase()}
+            </button>
+          </header>
+          {room && (
+            <>
+              <main className="room-home title-menu">
+                <div className="social-logo">
+                  <PixelIcon kind="logo" size={36} />
+                  <h1>PlayNest</h1>
+                </div>
+                <h2>{room.name}</h2>
+                <p>
+                  {room.players.length}/{room.capacity} · {room.code}
+                </p>
+                <nav>
+                  <button className="menu-play" onClick={() => openApp("room")}>
+                    Play.exe <span>↵</span>
+                  </button>
+                  <button onClick={() => openApp("chat")}>Chat.exe</button>
+                  <button onClick={() => safe(action("room:leave"))}>
+                    {L("Выйти из комнаты", "Leave Room")}
+                  </button>
+                </nav>
+              </main>
+              {room.event && (
+                <div className="shared-event" role="status">
+                  <b>{eventName}</b>
+                  <span>
+                    {L(
+                      "Событие общее для всей комнаты",
+                      "This event is shared with the entire room",
+                    )}
+                  </span>
+                  <button
+                    onClick={() => safe(action("event:resolve"))}
+                    disabled={room.event.votes.includes(user?.id ?? "")}
+                  >
+                    {room.event.votes.includes(user?.id ?? "")
+                      ? L("Готово", "Ready")
+                      : L("Помочь команде", "Help the team")}{" "}
+                    {room.event.votes.length}/
+                    {room.players.filter((p) => p.online).length}
+                  </button>
+                </div>
+              )}
+              {room.game && (
                 <button
-                  key={s.id}
-                  aria-label={s.label}
-                  onClick={() => shortcut(s.id)}
+                  className="return-activity"
+                  onClick={() => openApp("room")}
                 >
-                  <PixelIcon kind={s.icon} size={23} />
-                  {s.label}
-                  <span>›</span>
-                </button>
-              ))}
-              <hr />
-              <button onClick={() => openWindow("rooms")}>
-                <PixelIcon kind="network" size={23} />
-                Комнаты
-              </button>
-              {user ? (
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    safe(useStore.getState().logout());
-                  }}
-                >
-                  ↪ Выйти из аккаунта
-                </button>
-              ) : (
-                <button
-                  onClick={() => {
-                    setMenu(false);
-                    setModal("auth");
-                  }}
-                >
-                  ↪ Войти / регистрация
+                  {GAME_APPS.find((g) => g.id === room.game!.kind)?.name} ↗
                 </button>
               )}
-            </div>
-          </div>
+            </>
+          )}
         </>
       )}
-      {tray === "sound" && (
-        <div className="sound-tray">
-          <b>
-            <PixelIcon kind="sound" size={22} />
-            Маленький оркестр
-          </b>
-          <label>
-            Громкость · {Math.round(preferences.volume * 100)}%
-            <input
-              aria-label="Громкость на панели задач"
-              type="range"
-              min="0"
-              max="100"
-              value={preferences.volume * 100}
-              onChange={(e) =>
-                useDesktop
-                  .getState()
-                  .setPreferences({ volume: +e.target.value / 100 })
-              }
-            />
-          </label>
-          <button
-            className="secondary"
-            onClick={() =>
-              useDesktop
-                .getState()
-                .setPreferences({ muted: !preferences.muted })
-            }
-          >
-            {preferences.muted ? "Включить звуки" : "Выключить звуки"}
-          </button>
-          <button className="text-btn" onClick={() => openWindow("settings")}>
-            Все настройки звука →
-          </button>
-        </div>
-      )}
-      <footer className="taskbar">
-        <button
-          className={"start-button " + (menu ? "pressed" : "")}
-          aria-expanded={menu}
-          onClick={() => {
-            setMenu(!menu);
-            setTray(null);
+      {os && (
+        <div
+          className="social-os"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setContext({
+              x: Math.min(e.clientX, innerWidth - 220),
+              y: Math.min(e.clientY, innerHeight - 180),
+            });
           }}
         >
-          <PixelIcon kind="logo" size={24} />
-          <b>PlayNest</b>
-        </button>
-        <span className="taskbar-grip" />
-        <div className="task-buttons">
-          {windows.map((w) => (
+          <header className="desktop-top">
+            <span>
+              <PixelIcon kind="logo" size={18} />
+              PlayNest
+            </span>
             <button
-              key={w.id}
-              className={active === w.id && !w.minimized ? "selected" : ""}
-              aria-label={"Открыть " + WINDOW_TITLES[w.id]}
-              onClick={() =>
-                w.id === active && !w.minimized ? minimize(w.id) : focus(w.id)
+              className="back-world"
+              onClick={() => {
+                setOS(false);
+                setMenu(false);
+              }}
+            >
+              {L("Главное меню", "Main menu")} ×
+            </button>
+          </header>
+          <main className="os-desktop">
+            <div className="social-shortcuts">
+              {APPS.filter((a) =>
+                user
+                  ? !["login"].includes(a.id)
+                  : !["profile", "inventory", "achievements"].includes(a.id),
+              ).map((a) => (
+                <button key={a.id} onClick={() => openApp(a.id)}>
+                  <AppIcon id={a.id} size={34} />
+                  <span>{WINDOW_TITLES[a.id]}</span>
+                </button>
+              ))}
+            </div>
+            <Suspense
+              fallback={
+                <div className="app-loading">
+                  {L("Загрузка приложения…", "Loading application…")}
+                </div>
               }
             >
-              <PixelIcon
-                kind={
-                  w.id === "room"
-                    ? "friends"
-                    : w.id === "settings"
-                      ? "settings"
-                      : w.id === "activities"
-                        ? "games"
-                        : "network"
-                }
-                size={18}
-              />
-              <span>{WINDOW_TITLES[w.id]}</span>
+              {loaded &&
+                windows.map((w) => (
+                  <OSWindow key={w.id} window={w}>
+                    {content(w.id)}
+                  </OSWindow>
+                ))}
+            </Suspense>
+          </main>
+          <footer className="taskbar">
+            <button
+              className="start-button"
+              aria-expanded={menu}
+              onClick={() => setMenu(!menu)}
+            >
+              <PixelIcon kind="logo" size={22} />
+              PlayNest
             </button>
-          ))}
+            <div className="task-buttons">
+              {windows.map((w) => (
+                <button
+                  key={w.id}
+                  className={active === w.id && !w.minimized ? "selected" : ""}
+                  aria-label={"Open " + WINDOW_TITLES[w.id]}
+                  onClick={() =>
+                    active === w.id && !w.minimized
+                      ? minimize(w.id)
+                      : focus(w.id)
+                  }
+                >
+                  {WINDOW_TITLES[w.id]}
+                </button>
+              ))}
+            </div>
+            <div className="system-tray">
+              <button
+                aria-label="Online friends"
+                onClick={() => openApp("friends")}
+              >
+                <PixelIcon kind="friends" size={18} />
+                {online}
+              </button>
+              <button
+                aria-label="Notifications"
+                onClick={() => openApp("notifications")}
+              >
+                ▤ {notifications.length}
+              </button>
+              <button
+                aria-label="Sound settings"
+                onClick={() => openApp("settings")}
+              >
+                {preferences.muted ? "♩×" : "♩"}
+              </button>
+              <span
+                className={
+                  "connection-indicator " + (connected ? "online" : "")
+                }
+                title={
+                  connected
+                    ? L("Подключено", "Connected")
+                    : L("Не подключено", "Offline")
+                }
+              >
+                ▥
+              </span>
+              <Clock />
+            </div>
+          </footer>
+          {menu && (
+            <>
+              <button
+                className="menu-dismiss"
+                aria-label="Close menu"
+                onClick={() => setMenu(false)}
+              />
+              <div className="start-menu">
+                <div className="start-items">
+                  {APPS.map((a) => (
+                    <button key={a.id} onClick={() => openApp(a.id)}>
+                      <AppIcon id={a.id} size={22} />
+                      {WINDOW_TITLES[a.id]}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => {
+                      setOS(false);
+                      setMenu(false);
+                    }}
+                  >
+                    {L("Главное меню", "Main menu")}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+          {context && (
+            <>
+              <button
+                className="context-dismiss"
+                aria-label="Close context menu"
+                onClick={() => setContext(null)}
+              />
+              <div
+                className="context-menu"
+                style={{ left: context.x, top: context.y }}
+              >
+                <button
+                  onClick={() => {
+                    arrange();
+                    setContext(null);
+                  }}
+                >
+                  {L("Упорядочить окна", "Arrange windows")}
+                </button>
+                <button onClick={() => openApp("settings")}>
+                  Settings.exe
+                </button>
+                <button
+                  onClick={() => {
+                    openApp("terminal");
+                    playSound("secret");
+                  }}
+                >
+                  Terminal.exe
+                </button>
+                <button
+                  onClick={() => {
+                    setOS(false);
+                    setContext(null);
+                  }}
+                >
+                  {L("Главное меню", "Main menu")}
+                </button>
+              </div>
+            </>
+          )}
         </div>
-        <div className="system-tray">
-          <button
-            className="tray-friends"
-            aria-label="Друзья онлайн"
-            onClick={() => openWindow("friends")}
-          >
-            <PixelIcon kind="friends" size={20} />
-            <span>{social?.friends.filter((f) => f.online).length ?? 0}</span>
-          </button>
-          <button
-            className="tray-notifications"
-            aria-label="Уведомления"
-            onClick={() => openWindow("notifications")}
-          >
-            <PixelIcon kind="news" size={18} />
-            {notifications.length > 0 && <i>{notifications.length}</i>}
-          </button>
-          <button
-            className="tray-sound"
-            aria-label="Настройки звука"
-            aria-expanded={tray === "sound"}
-            onClick={() => {
-              setTray(tray === "sound" ? null : "sound");
-              setMenu(false);
-            }}
-          >
-            <PixelIcon kind="sound" size={19} />
-            {preferences.muted && <i>×</i>}
-          </button>
-          <span
-            className={"connection-indicator " + (connected ? "online" : "")}
-            title={
-              user
-                ? connected
-                  ? "Подключено к серверу"
-                  : "Переподключение к серверу"
-                : "Войдите для подключения"
-            }
-            aria-label={
-              user
-                ? connected
-                  ? "Подключено к серверу"
-                  : "Нет соединения"
-                : "Гостевой рабочий стол"
-            }
-          >
-            ▥
-          </span>
-          <Clock />
-        </div>
-      </footer>
+      )}
       {toast && (
         <div className="toast" role="status">
-          <PixelIcon kind="news" size={23} />
-          <span>
-            {/не удалось|ошиб|дождитесь|недоступ|слишком|проверь|заполнен/i.test(
-              toast,
-            ) && <b className="toast-heading">Ой, пиксель споткнулся.</b>}
-            {toast}
-          </span>
+          <span>{t(toast)}</span>
           <button
-            aria-label="Скрыть уведомление"
+            aria-label="Dismiss"
             onClick={() => useStore.getState().notify("")}
           >
             ×
           </button>
         </div>
-      )}
-      {modal === "auth" && (
-        <Auth
-          close={() => {
-            pending.current = null;
-            setModal(null);
-          }}
-          onDone={() => setModal(null)}
-        />
-      )}
-      {modal === "create" && <CreateRoom close={() => setModal(null)} />}
-      {modal === "leave" && (
-        <Modal title="Уйти с вечеринки?" close={() => setModal(null)}>
-          <p className="muted">
-            Закрытие окна покинет комнату. Сворачивание оставит вас с друзьями.
-          </p>
-          <div className="dialog-buttons">
-            <button
-              className="secondary"
-              onClick={() => {
-                minimize("room");
-                setModal(null);
-              }}
-            >
-              Просто свернуть
-            </button>
-            <button
-              className="primary"
-              onClick={() =>
-                safe(action("room:leave").then(() => setModal(null)))
-              }
-            >
-              Покинуть комнату
-            </button>
-          </div>
-        </Modal>
       )}
     </div>
   );

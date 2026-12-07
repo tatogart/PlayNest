@@ -1,4 +1,18 @@
-# Validation · 5 December 2026
+# One-command installer verification
+
+Current release preparation additionally passes 26 installer/server/updater tests and four browser scenarios. Installer system commands are simulated against isolated temporary files: tests cover TLS-before-game order, account privilege checks, existing data/occupied-port refusal, certificate and health failures, explicit updates-off mode and free-hostname detection. No actual ACME certificate issuance or VPS service execution is claimed until the owner runs the command. The real tagged pipeline repeats types/tests/audit/build/browser checks before publishing artifacts. Older verification records follow.
+
+# Current follow-up validation
+
+The owner removed 3D waiting rooms. The loaded interface now has a static wallpaper and direct 2D lobby. Current checks: 19 server/updater tests, four browser scenarios (two-client Draw/Quiz/Meeting/chat, account/theme/wallpaper sync, mobile avatar flow, audio mute/keyboard preferences), strict types and client/server build. The 924 KB 3D chunk is absent. A packaged release layout was independently installed with production-only dependencies in a temporary directory, started and checked for expected version and client content. Updater tests cover checksum/path/link rejection, active-room deferral, live SQLite WAL backup and failed-startup rollback. No VPS or release publication was performed. systemd template verification in Cloud was blocked by the read-only `/run/systemd` path; validate the units on the owner's Ubuntu host before installation.
+
+The measurements below are historical Alpha/Retro Party results, not current-host capacity certification.
+
+# Validation
+
+Current Retro Social checks (6 December 2026): 14 server/integration tests and 4 browser scenarios pass. See [RETRO_SOCIAL.md](RETRO_SOCIAL.md). Earlier sections below record the Alpha/Retro Party baseline.
+
+## Alpha baseline · 5 December 2026
 
 For the later Retro Party redesign, see [RETRO-PARTY.md](RETRO-PARTY.md): 9 server tests and 3 browser scenarios pass. The measurements below document the original Alpha baseline.
 
@@ -34,3 +48,7 @@ This is a short Cloud/loopback smoke test. Other local verification activity may
 - Actual VPS sustained capacity, database growth/backup restore, monitoring and disk budgets.
 - Accessibility audit, broader language moderation and staffed review of reports.
 - Nginx/systemd templates are provided but not installed or validated on a target Ubuntu host here.
+
+## Gmail confirmation checks
+
+32 server/installer/updater/email tests and five browser scenarios cover the added flow. The browser confirmation test runs a real isolated Fastify/SQLite server with a capturing test mail adapter; it enters the server-generated code, checks wrong-code rejection and reloads the verified account. Gmail credentials and actual inbox delivery are not available in automated checks. Runtime dependency audit reports zero known vulnerabilities at this validation. New email schema changes are additive, and prior legacy-data/auth/multiplayer regressions still pass.

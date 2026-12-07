@@ -47,6 +47,118 @@ export const QUESTIONS: Question[] = [
     answer: 3,
   },
 ];
+const TASKS: Record<string, Question[]> = {
+  meeting: [
+    {
+      prompt: "Meeting: the microphone is muted. What should the team do?",
+      options: [
+        "Take turns and unmute",
+        "Shout at the screen",
+        "Delete the agenda",
+        "Close every tab",
+      ],
+      answer: 0,
+    },
+    {
+      prompt: "The team needs a shared break. Choose a plan.",
+      options: [
+        "Ignore everyone",
+        "A two-minute stretch",
+        "Cancel all progress",
+        "Hide the keyboard",
+      ],
+      answer: 1,
+    },
+    {
+      prompt: "The agenda is lost. Where is the backup?",
+      options: [
+        "Inside a coffee mug",
+        "Under the floor",
+        "The shared notes folder",
+        "In the plant",
+      ],
+      answer: 2,
+    },
+  ],
+  office: [
+    {
+      prompt: "A fictional printer ate the schedule. Recover it safely.",
+      options: [
+        "Restart the print queue",
+        "Kick the printer",
+        "Share your real password",
+        "Delete the system",
+      ],
+      answer: 0,
+    },
+    {
+      prompt: "The office lights blink. What will help?",
+      options: [
+        "Close the game",
+        "Press every key",
+        "Check the virtual fuse panel",
+        "Blame a teammate",
+      ],
+      answer: 2,
+    },
+    {
+      prompt: "The project is due. What does the team need?",
+      options: [
+        "More confusion",
+        "A shared task list",
+        "An empty folder",
+        "Another broken chair",
+      ],
+      answer: 1,
+    },
+  ],
+  support: [
+    {
+      prompt: "Puzzle 01: binary 101 equals…",
+      options: ["3", "4", "5", "6"],
+      answer: 2,
+    },
+    {
+      prompt:
+        "Puzzle 02: a fictional computer froze. First save recovery step?",
+      options: [
+        "Restart the application",
+        "Publish passwords",
+        "Delete user files",
+        "Break the screen",
+      ],
+      answer: 0,
+    },
+    {
+      prompt: "Puzzle 03: 2, 4, 8, 16, …",
+      options: ["18", "24", "30", "32"],
+      answer: 3,
+    },
+  ],
+  mystery: [
+    {
+      prompt: "A note reads: A=1, B=2. The lock says CAB.",
+      options: ["312", "123", "321", "213"],
+      answer: 0,
+    },
+    {
+      prompt:
+        "A room has one unlit lamp. A switch opens the next clue. What do you inspect?",
+      options: [
+        "The ceiling sky",
+        "The lamp base",
+        "A private message",
+        "The exit",
+      ],
+      answer: 1,
+    },
+    {
+      prompt: "The last clue: opposite of NORTH.",
+      options: ["EAST", "WEST", "SOUTH", "UP"],
+      answer: 2,
+    },
+  ],
+};
 const WORDS = [
   "кошка",
   "ракета",
@@ -63,6 +175,7 @@ const WORDS = [
 ];
 export type Game = {
   durationMs: number;
+  language: "ru" | "en";
   kind: GameKind;
   phase: "playing" | "results";
   round: number;
@@ -84,14 +197,19 @@ export function createGame(
   ids: string[],
   custom?: Question[],
   now = Date.now(),
-  config?: { rounds: number; seconds: number },
+  config?: { rounds: number; seconds: number; language?: "ru" | "en" },
 ): Game {
-  const source = [...(custom?.length ? custom : QUESTIONS)];
+  const source = [
+    ...(kind === "party"
+      ? Object.values(TASKS).flat()
+      : (TASKS[kind] ?? (custom?.length ? custom : QUESTIONS))),
+  ];
   for (let i = source.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [source[i], source[j]] = [source[j], source[i]];
   }
   const g: Game = {
+    language: config?.language ?? "ru",
     durationMs: (config?.seconds ?? (kind === "draw" ? 60 : 20)) * 1000,
     kind,
     phase: "playing",
@@ -124,7 +242,24 @@ export function nextRound(g: Game, now = Date.now()) {
   g.round++;
   g.endsAt = now + g.durationMs;
   g.drawer = g.order[(g.round - 1) % g.order.length] ?? "";
-  g.word = WORDS[randomInt(WORDS.length)];
+  const index = randomInt(WORDS.length);
+  g.word =
+    g.language === "en"
+      ? [
+          "cat",
+          "rocket",
+          "pizza",
+          "guitar",
+          "sun",
+          "bicycle",
+          "castle",
+          "robot",
+          "tree",
+          "ship",
+          "snowman",
+          "umbrella",
+        ][index]
+      : WORDS[index];
   g.strokes = [];
   g.guessed = [];
   g.answered = {};
@@ -133,6 +268,7 @@ export function nextRound(g: Game, now = Date.now()) {
 export function gameView(g: Game, id: string): GameView {
   const q = g.questions[g.round - 1];
   return {
+    participating: g.order.includes(id),
     kind: g.kind,
     phase: g.phase,
     round: g.round,
@@ -167,6 +303,7 @@ export function guess(
     now >= g.endsAt ||
     id === g.drawer ||
     !(id in g.scores) ||
+    !g.order.includes(id) ||
     g.guessed.includes(id)
   )
     return false;
@@ -190,10 +327,11 @@ export function answer(
   now = Date.now(),
 ): void {
   if (
-    g.kind !== "quiz" ||
+    g.kind === "draw" ||
     g.phase !== "playing" ||
     now >= g.endsAt ||
     !(id in g.scores) ||
+    !g.order.includes(id) ||
     id in g.answered
   )
     throw Error("Ответ уже принят или раунд завершён");
